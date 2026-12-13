@@ -469,6 +469,7 @@ function fitGrid(grid, count) {
   const gap = 14;
   const layout = () => {
     const w = grid.clientWidth, hgt = grid.clientHeight;
+    count = grid.children.length || count;      // quizzes may change how many tiles are shown
     if (!w || !hgt) return;
     let best = { cols: 1, size: 0 };
     for (let cols = 1; cols <= count; cols++) {
@@ -483,6 +484,7 @@ function fitGrid(grid, count) {
     grid.style.setProperty('--fs', Math.max(28, Math.min(cw, ch) * 0.6) + 'px');
   };
   grid.classList.add('fit');
+  grid._fit = layout;                           // call after adding/removing tiles
   if ('ResizeObserver' in window) new ResizeObserver(layout).observe(grid);
   else addEventListener('resize', layout);
   requestAnimationFrame(layout);
@@ -879,6 +881,214 @@ function renderTrace(root, set, index) {
   traceCleanup = () => removeEventListener('resize', onResize);
 
   requestAnimationFrame(() => { setup(); say(item.prompt); });
+}
+
+/* ---------- FIND IT (quiz) ---------- */
+let findSet = 'letters';          // remembered while the app is open
+let findTimers = [];
+SCREENS.find = {
+  render(root, { set } = {}) { if (set) findSet = set; renderFind(root, findSet); },
+  leave() { findTimers.forEach(clearTimeout); findTimers = []; },
+};
+
+const shuffle = arr => arr.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+
+/** A ⭐ that flies from an element up to the star counter. */
+function flyStar(fromEl) {
+  const to = document.querySelector('.star-pill');
+  if (!to) return;
+  const a = fromEl.getBoundingClientRect(), b = to.getBoundingClientRect();
+  const star = h('span', { class: 'star-fly' }, '⭐');
+  star.style.left = (a.left + a.width / 2 - 24) + 'px';
+  star.style.top = (a.top + a.height / 2 - 24) + 'px';
+  document.body.append(star);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    star.style.transform = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px, ${b.top + b.height / 2 - a.top - a.height / 2}px) scale(.6)`;
+  }));
+  setTimeout(() => { star.remove(); bounce(to); Sfx.star(); }, 850);
+}
+
+function renderFind(root, set) {
+  const pool = TRACE_SETS[set];                 // same letter/number list the Trace screen uses
+  const noun = set === 'letters' ? 'letter' : 'number';
+  let target = null, last = null, locked = false, missedThisRound = false;
+
+  const grid = h('div', { class: 'grid' });
+  const speaker = h('button', {
+    class: 'speaker tappable', 'aria-label': 'Say it again',
+    onclick: () => { Sfx.tap(); askAgain(); },
+  }, '🔊');
+  const setBtn = (s2, label) => h('button', {
+    class: 'round-btn set-btn tappable' + (s2 === set ? ' active' : ''), 'aria-label': s2,
+    onclick: () => { Sfx.tap(); go('find', { set: s2 }); },
+  }, label);
+
+  root.append(
+    topBar({ extra: [setBtn('letters', 'ABC'), setBtn('numbers', '123')] }),
+    h('div', { class: 'find-bar' }, speaker),
+    grid,
+  );
+  fitGrid(grid, 3);
+
+  const askAgain = () => { say(`Find the ${noun} ${target.name}!`); bounce(speaker); };
+
+  /** Pick the next item. Things the child got wrong before come up more often. */
+  function chooseTarget() {
+    const weights = pool.map(it => it === last ? 0 : 1 + Math.min(5, state.miss[it.key] || 0) * 2);
+    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r < 0) return pool[i]; }
+    return pool[0];
+  }
+
+  function newRound() {
+    locked = false; missedThisRound = false;
+    target = chooseTarget(); last = target;
+    const choices = state.stars >= 10 ? 4 : 3;          // a bit harder once they've earned some stars
+    const options = shuffle([target, ...shuffle(pool.filter(x => x !== target)).slice(0, choices - 1)]);
+    grid.replaceChildren(...options.map(item =>
+      h('button', {
+        class: 'cell tappable', style: `background:${item.color}`, 'aria-label': item.name,
+        onclick: ev => choose(ev.currentTarget, item),
+      }, item.ch)));
+    if (grid._fit) grid._fit();
+    askAgain();
+  }
+
+  function choose(btn, item) {
+    if (locked) return;
+    if (item === target) {
+      locked = true;
+      btn.classList.add('right');
+      bounce(btn);
+      grid.querySelectorAll('.cell').forEach(c => { if (c !== btn) c.classList.add('dim'); });
+      Sfx.win(); burstFrom(btn, 80);
+      addStars(1); flyStar(btn);
+      markDone(set, target.ch);
+      if (!missedThisRound) state.miss[target.key] = Math.max(0, (state.miss[target.key] || 0) - 1);
+      saveState();
+      say(pick([`Yes, {name}! That's the ${noun} ${target.name}!`, `You found it, {name}! Great job!`, `Hooray, {name}! ${target.name}!`]));
+      findTimers.push(setTimeout(newRound, 2600));
+    } else {
+      // Gentle: a wiggle and a soft sound. Never harsh, and the name is not used here.
+      btn.classList.add('tried');
+      bounce(btn, 'wiggle');
+      Sfx.oops();
+      if (!missedThisRound) {                 // remember it so it comes up again sooner
+        missedThisRound = true;
+        state.miss[target.key] = (state.miss[target.key] || 0) + 1;
+        saveState();
+      }
+      say(pick(['Try again!', 'Oops, try again!', 'Almost! Try again!']));
+    }
+  }
+
+  newRound();
+}
+
+/* ---------- COUNT & TAP ---------- */
+let countGameTimers = [];
+SCREENS.count = {
+  render(root) { renderCountGame(root); },
+  leave() { countGameTimers.forEach(clearTimeout); countGameTimers = []; },
+};
+
+function renderCountGame(root) {
+  let n = 0, obj = null, last = 0, locked = false, missedThisRound = false, tapped = 0;
+
+  const field = h('div', { class: 'objects' });
+  const card = h('div', { class: 'count-card' }, field);
+  const choices = h('div', { class: 'choices' });
+  const speaker = h('button', {
+    class: 'round-btn speaker-sm tappable', 'aria-label': 'Say it again',
+    onclick: () => { Sfx.tap(); ask(); },
+  }, '🔊');
+
+  root.append(topBar({ extra: speaker }), card, choices);
+
+  const ask = () => { say(`How many ${obj[1]}?`); bounce(speaker); };
+
+  /** The biggest number we ask for grows as the child earns stars. */
+  const maxCount = () => state.stars < 5 ? 5 : state.stars < 15 ? 8 : 10;
+
+  /** Pick a number to show. Ones the child got wrong before come up more often. */
+  function chooseCount() {
+    const max = maxCount();
+    const weights = [];
+    for (let i = 1; i <= max; i++) weights.push(i === last ? 0 : 1 + Math.min(5, state.miss['C_' + i] || 0) * 2);
+    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r < 0) return i + 1; }
+    return 1;
+  }
+
+  function newRound() {
+    locked = false; missedThisRound = false; tapped = 0;
+    n = chooseCount(); last = n;
+    obj = pick(COUNT_OBJECTS);
+    const emoji = obj[2];
+
+    // Objects: sized from the card so any amount fits on a phone.
+    const size = n <= 2 ? 'min(36cqh, 42cqw)' : n <= 4 ? 'min(30cqh, 32cqw)' : n <= 6 ? 'min(24cqh, 27cqw)'
+      : n <= 8 ? 'min(22cqh, 23cqw)' : 'min(20cqh, 20cqw)';
+    const items = [];
+    for (let i = 0; i < n; i++) {
+      items.push(h('button', {
+        class: 'obj pop-in', 'aria-label': obj[0], style: `font-size:${size};animation-delay:${i * 60}ms`,
+        onclick: ev => tapObject(ev.currentTarget),
+      }, emoji));
+    }
+    field.replaceChildren(...items);
+
+    // 3 choices (4 once they have a few stars): the right answer plus nearby numbers.
+    const total = state.stars >= 10 ? 4 : 3;
+    const near = shuffle([n - 2, n - 1, n + 1, n + 2, n + 3].filter(v => v >= 1 && v !== n)).slice(0, total - 1);
+    const opts = shuffle([n, ...near]);
+    choices.style.setProperty('--n', opts.length);
+    choices.replaceChildren(...opts.map(v =>
+      h('button', {
+        class: 'cell tappable', style: `background:${PALETTE[v % PALETTE.length]}`, 'aria-label': NUMBER_WORDS[v],
+        onclick: ev => choose(ev.currentTarget, v),
+      }, String(v))));
+    ask();
+  }
+
+  /** Tapping an object counts it out loud, which helps little ones count one by one. */
+  function tapObject(el) {
+    if (locked) return;
+    if (el.classList.contains('counted')) return;
+    tapped++;
+    el.classList.add('counted');
+    el.append(h('span', { class: 'badge' }, tapped));
+    bounce(el); Sfx.tap();
+    say(NUMBER_WORDS[tapped]);
+  }
+
+  function choose(btn, v) {
+    if (locked) return;
+    if (v === n) {
+      locked = true;
+      btn.classList.add('right'); bounce(btn);
+      choices.querySelectorAll('.cell').forEach(c => { if (c !== btn) c.classList.add('dim'); });
+      Sfx.win(); burstFrom(btn, 80);
+      addStars(1); flyStar(btn);
+      markDone('numbers', String(n));
+      if (!missedThisRound) state.miss['C_' + n] = Math.max(0, (state.miss['C_' + n] || 0) - 1);
+      saveState();
+      say(pick([`Yes, {name}! ${NUMBER_WORDS[n]} ${obj[1]}!`, `You counted them, {name}! ${NUMBER_WORDS[n]}!`, `Hooray, {name}! Great counting!`]));
+      countGameTimers.push(setTimeout(newRound, 2800));
+    } else {
+      btn.classList.add('tried');
+      bounce(btn, 'wiggle');
+      Sfx.oops();
+      if (!missedThisRound) {
+        missedThisRound = true;
+        state.miss['C_' + n] = (state.miss['C_' + n] || 0) + 1;
+        saveState();
+      }
+      say(pick(['Try again!', 'Oops, try again! Tap the ' + obj[1] + ' to count.', 'Almost! Try again!']));
+    }
+  }
+
+  newRound();
 }
 
 /* ---------- STICKER BOARD ---------- */
