@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- user-scalable=no + maximum-scale stops accidental pinch-zoom on tablets -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#fff4d6">
+  <title>Tiny Tappers</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Every screen is rendered into this element by app.js -->
+  <main id="screen" class="screen"></main>
+
+  <!-- Gentle text caption, shown when speech is unavailable or muted -->
+  <div id="caption" class="caption" aria-live="polite"></div>
+
+  <!-- Parent area (opened by long-pressing the title for 3 seconds) -->
+  <div id="parent" class="parent" hidden>
+    <div class="parent-card">
+      <h2>Grown-ups</h2>
+      <button id="p-sound" class="p-btn"></button>
+      <button id="p-reset" class="p-btn p-danger"></button>
+      <button id="p-close" class="p-btn p-primary">Close</button>
+    </div>
+  </div>
+
+  <!-- Confetti layer: draws on top of everything, ignores touches -->
+  <canvas id="fx" class="fx"></canvas>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,868 @@
+'use strict';
+/* ==========================================================
+   Tiny Tappers – app.js
+
+   Sections:
+     1. DATA        – letters, numbers, stickers (edit words/emoji here!)
+     2. STATE       – progress saved in localStorage
+     3. SPEECH      – speechSynthesis wrapper (falls back to captions)
+     4. SOUND FX    – tiny sounds made with the Web Audio API
+     5. CONFETTI    – canvas confetti burst
+     6. UI HELPERS  – element builder, top bar, star counter
+     7. ROUTER      – screen switching
+     8. SCREENS     – home, letters, stickers  (add new activities here)
+     9. PARENT AREA – long-press title, reset, sound toggle
+    10. START
+   ========================================================== */
+
+
+/* ==========================================================
+   1. DATA  –  edit freely
+   ========================================================== */
+
+// Bright colours used for tiles. White text sits on top, so keep them fairly dark.
+const PALETTE = ['#e5383b', '#e76f00', '#2a9d3f', '#1d7fd1', '#7b4fc9', '#d6358f', '#0a9396', '#c77d00'];
+
+// [letter, word, emoji]   (optional 4th item: how to SAY the letter, if the voice mispronounces it)
+const LETTER_DATA = [
+  ['A', 'Apple', '🍎'],      ['B', 'Ball', '⚽'],        ['C', 'Cat', '🐱'],
+  ['D', 'Dog', '🐶'],        ['E', 'Elephant', '🐘'],    ['F', 'Fish', '🐟'],
+  ['G', 'Grapes', '🍇'],     ['H', 'Hat', '🎩'],         ['I', 'Ice cream', '🍦'],
+  ['J', 'Juice', '🧃'],      ['K', 'Kite', '🪁'],        ['L', 'Lion', '🦁'],
+  ['M', 'Monkey', '🐵'],     ['N', 'Nut', '🥜'],         ['O', 'Orange', '🍊'],
+  ['P', 'Pizza', '🍕'],      ['Q', 'Queen', '👑'],       ['R', 'Rainbow', '🌈'],
+  ['S', 'Sun', '☀️'],        ['T', 'Tiger', '🐯'],       ['U', 'Umbrella', '☂️'],
+  ['V', 'Van', '🚐'],        ['W', 'Whale', '🐳'],       ['X', 'Xylophone', '🎹'],
+  ['Y', 'Yo-yo', '🪀'],      ['Z', 'Zebra', '🦓'],
+];
+
+const LETTERS = LETTER_DATA.map(([ch, word, emoji, spoken], i) => ({
+  ch, lower: ch.toLowerCase(), word, emoji,
+  spoken: spoken || ch,
+  color: PALETTE[i % PALETTE.length],
+}));
+
+// Numbers 0–20: the emoji used for counting objects (used by the Numbers activities, coming next).
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const COUNT_OBJECTS = [   // [singular, plural, emoji] – cycled through for variety
+  ['apple', 'apples', '🍎'], ['fish', 'fish', '🐟'], ['star', 'stars', '⭐'], ['duck', 'ducks', '🦆'],
+  ['balloon', 'balloons', '🎈'], ['flower', 'flowers', '🌼'], ['car', 'cars', '🚗'], ['butterfly', 'butterflies', '🦋'],
+];
+const NUMBERS = NUMBER_WORDS.map((word, n) => ({
+  n, ch: String(n), word,
+  object: COUNT_OBJECTS[n % COUNT_OBJECTS.length],
+  color: PALETTE[n % PALETTE.length],
+}));
+
+// Stickers unlock as stars are earned (one new sticker every STARS_PER_STICKER stars).
+const STARS_PER_STICKER = 2;
+const STICKERS = ['🐶', '🐱', '🦁', '🐼', '🦄', '🐸', '🐙', '🦋', '🐢', '🐳',
+  '🚀', '🚒', '🚜', '🎈', '🍦', '🍓', '🌈', '🌻', '🎁', '👑',
+  '🦖', '🐝', '🦊', '🐧', '🦉', '🐞', '🍉', '🎨', '🎸', '🏆'];
+
+// Home-screen tiles. A tile only shows up once a screen with the same id exists in SCREENS,
+// so unfinished activities stay hidden automatically.
+const ACTIVITIES = [
+  { id: 'letters',  icon: 'ABC', text: true,  label: 'Letters',  say: 'Letters!',       color: '#e5383b' },
+  { id: 'numbers',  icon: '123', text: true,  label: 'Numbers',  say: 'Numbers!',       color: '#1d7fd1' },
+  { id: 'trace',    icon: '✏️',               label: 'Trace',    say: 'Trace it!',      color: '#2a9d3f' },
+  { id: 'find',     icon: '🔍',               label: 'Find it',  say: 'Find it!',       color: '#7b4fc9' },
+  { id: 'count',    icon: '🐟',               label: 'Count',    say: 'Count and tap!', color: '#e76f00' },
+  { id: 'stickers', icon: '🏆',               label: 'Stickers', say: 'My stickers!',   color: '#d6358f' },
+];
+
+
+/* ==========================================================
+   2. STATE  –  saved in localStorage
+   ========================================================== */
+const STORAGE_KEY = 'tinytappers.v1';
+
+function defaultState() {
+  return {
+    stars: 0,
+    sound: true,
+    done: { letters: {}, numbers: {}, trace: {} },  // e.g. { letters: { A: 1 }, trace: { L_A: 1 } }
+    miss: {},                            // wrong-answer counts per item, used by quizzes to repeat tricky ones
+  };
+}
+
+let state = loadState();
+
+function loadState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && typeof saved === 'object') {
+      const d = defaultState();
+      return { ...d, ...saved, done: { ...d.done, ...(saved.done || {}) } };
+    }
+  } catch (e) { /* storage blocked or corrupt – start fresh */ }
+  return defaultState();
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+}
+
+/** Give the child stars (called by quizzes). */
+function addStars(n = 1) {
+  state.stars += n;
+  saveState();
+  updateStarCounters();
+}
+
+/** Remember that a letter/number was completed. Returns true the first time. */
+function markDone(kind, key) {
+  if (state.done[kind][key]) return false;
+  state.done[kind][key] = 1;
+  saveState();
+  return true;
+}
+
+
+/* ==========================================================
+   3. SPEECH  –  speechSynthesis with graceful fallback
+   ========================================================== */
+const Speech = {
+  supported: 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window,
+  voice: null,
+
+  init() {
+    if (!this.supported) return;
+    const pick = () => { this.voice = this.pickVoice(); };
+    pick();
+    // Many browsers load voices asynchronously.
+    speechSynthesis.addEventListener?.('voiceschanged', pick);
+  },
+
+  /** Choose a clear, friendly English voice (prefers well-known natural female voices). */
+  pickVoice() {
+    const english = speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang));
+    if (!english.length) return null;
+    const preferred = ['Samantha', 'Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Karen', 'Moira',
+      'Tessa', 'Google UK English Female', 'Serena', 'Fiona'];
+    for (const name of preferred) {
+      const hit = english.find(v => v.name.includes(name));
+      if (hit) return hit;
+    }
+    return english.find(v => /^en[-_]US/i.test(v.lang)) || english[0];
+  },
+
+  /** Say something. Always safe to call – shows a caption if we can't speak. */
+  say(text) {
+    this.stop();
+    if (!this.supported || !state.sound) { showCaption(text); return; }
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      if (this.voice) { u.voice = this.voice; u.lang = this.voice.lang; } else { u.lang = 'en-US'; }
+      u.rate = 0.8;     // a little slow for little ears
+      u.pitch = 1.15;   // a bit sing-song
+      speechSynthesis.speak(u);
+    } catch (e) { showCaption(text); }
+  },
+
+  stop() {
+    if (this.supported) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+  },
+};
+
+const say = text => Speech.say(text);
+
+let captionTimer = 0;
+function showCaption(text) {
+  const el = document.getElementById('caption');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+
+/* ==========================================================
+   4. SOUND FX  –  no audio files, just oscillators
+   ========================================================== */
+const Sfx = {
+  ctx: null,
+
+  /** Created lazily – browsers only allow audio after a tap. */
+  audio() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    return this.ctx;
+  },
+
+  /** Play one soft note. */
+  note(freq, start, dur, type = 'sine', vol = 0.2) {
+    const ctx = this.audio();
+    if (!ctx || !state.sound) return;
+    const t = ctx.currentTime + start;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  },
+
+  tap()   { this.note(520, 0, 0.12, 'triangle', 0.18); },
+  pop()   { this.note(700, 0, 0.1, 'sine', 0.2); this.note(990, 0.05, 0.12, 'sine', 0.15); },
+  win()   { [523, 659, 784, 1047].forEach((f, i) => this.note(f, i * 0.1, 0.25, 'triangle', 0.22)); },
+  star()  { this.note(880, 0, 0.12, 'sine', 0.2); this.note(1320, 0.1, 0.3, 'sine', 0.2); },
+  oops()  { this.note(330, 0, 0.18, 'sine', 0.15); this.note(262, 0.16, 0.25, 'sine', 0.15); },  // soft, never harsh
+};
+
+
+/* ==========================================================
+   5. CONFETTI  –  drawn on a full-screen canvas
+   ========================================================== */
+const Confetti = (() => {
+  const canvas = document.getElementById('fx');
+  const c = canvas.getContext('2d');
+  const COLORS = ['#e5383b', '#ffd23f', '#2a9d3f', '#1d7fd1', '#7b4fc9', '#ff8fab', '#00c2c7'];
+  let parts = [];
+  let running = false;
+  let dpr = 1;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  function frame() {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    c.scale(dpr, dpr);
+    parts = parts.filter(p => p.life > 0 && p.y < innerHeight + 40);
+    for (const p of parts) {
+      p.vy += 0.35;            // gravity
+      p.vx *= 0.99;
+      p.x += p.vx; p.y += p.vy;
+      p.rot += p.vr; p.life -= 1;
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.rot);
+      c.globalAlpha = Math.min(1, p.life / 25);
+      c.fillStyle = p.color;
+      if (p.round) { c.beginPath(); c.arc(0, 0, p.size / 2, 0, 7); c.fill(); }
+      else c.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.6);
+      c.restore();
+    }
+    if (parts.length) requestAnimationFrame(frame);
+    else { running = false; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height); }
+  }
+
+  /** Burst from (x, y) in CSS pixels. Defaults to the middle of the screen. */
+  function burst(x = innerWidth / 2, y = innerHeight / 2.5, count = 90) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 4 + Math.random() * 9;
+      parts.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 6,
+        size: 8 + Math.random() * 10, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4,
+        color: COLORS[(Math.random() * COLORS.length) | 0], round: Math.random() < 0.3,
+        life: 70 + Math.random() * 50,
+      });
+    }
+    if (!running) { running = true; requestAnimationFrame(frame); }
+  }
+  return { burst };
+})();
+
+
+/* ==========================================================
+   6. UI HELPERS
+   ========================================================== */
+
+/** Tiny element builder:  h('button', { class: 'x', onclick: fn }, 'text', childEl) */
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  }
+  return el;
+}
+
+/** Replay the bounce animation on an element. */
+function bounce(el, cls = 'bounce') {
+  el.classList.remove(cls);
+  void el.offsetWidth;            // restart the animation
+  el.classList.add(cls);
+}
+
+/** Confetti from the middle of an element. */
+function burstFrom(el, count) {
+  const r = el.getBoundingClientRect();
+  Confetti.burst(r.left + r.width / 2, r.top + r.height / 2, count);
+}
+
+function updateStarCounters() {
+  document.querySelectorAll('.star-count').forEach(el => { el.textContent = state.stars; });
+}
+
+function starPill() {
+  return h('div', { class: 'star-pill', 'aria-label': 'Stars' }, '⭐', h('span', { class: 'star-count' }, state.stars));
+}
+
+/** Top bar with the big Home button on every screen (except Home itself). */
+function topBar({ title, extra } = {}) {
+  return h('div', { class: 'topbar' },
+    h('button', {
+      class: 'round-btn home tappable', 'aria-label': 'Home',
+      onclick: () => { Sfx.tap(); go('home'); },
+    }, '🏠'),
+    extra,
+    title ? h('h1', { class: 'screen-title' }, title) : null,
+    h('div', { class: 'spacer' }),
+    starPill(),
+  );
+}
+
+
+/* ==========================================================
+   7. ROUTER
+   ========================================================== */
+const SCREENS = {};            // name -> { render(root, params), leave?() }
+const rootEl = document.getElementById('screen');
+let currentScreen = null;
+
+function go(name, params = {}) {
+  if (currentScreen && currentScreen.leave) currentScreen.leave();
+  Speech.stop();
+  rootEl.replaceChildren();
+  rootEl.className = 'screen screen-' + name;
+  rootEl.style.animation = 'none'; void rootEl.offsetWidth; rootEl.style.animation = '';  // replay fade-in
+  currentScreen = SCREENS[name];
+  currentScreen.render(rootEl, params);
+}
+
+
+/* ==========================================================
+   8. SCREENS
+   ========================================================== */
+
+/* ---------- HOME ---------- */
+SCREENS.home = {
+  render(root) {
+    const title = h('h1', { class: 'home-title', id: 'title' }, 'Tiny Tappers');
+    attachParentLongPress(title);
+
+    const tiles = ACTIVITIES.filter(a => SCREENS[a.id]).map((a, i) =>
+      h('button', {
+        class: 'tile tappable', style: `background:${a.color};animation-delay:${i * 70}ms`,
+        'aria-label': a.label,
+        onclick: ev => {
+          Sfx.pop();
+          say(a.say);
+          bounce(ev.currentTarget);
+          setTimeout(() => go(a.id), 650);     // let the bounce + spoken label play first
+        },
+      },
+        h('div', { class: 'icon' + (a.text ? ' text' : '') }, a.icon),
+        h('div', { class: 'label' }, a.label)),
+    );
+
+    root.append(
+      h('div', { class: 'home-head' }, title, starPill()),
+      h('div', { class: 'home-tiles' }, tiles),
+    );
+  },
+};
+
+/**
+ * Make a grid of `count` tiles fill the whole available area (no empty space, no scrolling).
+ * Picks the number of columns that gives the biggest tiles, and scales the tile text to match.
+ */
+function fitGrid(grid, count) {
+  const gap = 14;
+  const layout = () => {
+    const w = grid.clientWidth, hgt = grid.clientHeight;
+    if (!w || !hgt) return;
+    let best = { cols: 1, size: 0 };
+    for (let cols = 1; cols <= count; cols++) {
+      const rows = Math.ceil(count / cols);
+      const size = Math.min((w - gap * (cols - 1)) / cols, (hgt - gap * (rows - 1)) / rows);
+      if (size > best.size) best = { cols, size };
+    }
+    const rows = Math.ceil(count / best.cols);
+    grid.style.gridTemplateColumns = `repeat(${best.cols}, 1fr)`;
+    grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    const cw = (w - gap * (best.cols - 1)) / best.cols, ch = (hgt - gap * (rows - 1)) / rows;
+    grid.style.setProperty('--fs', Math.max(28, Math.min(cw, ch) * 0.6) + 'px');
+  };
+  grid.classList.add('fit');
+  if ('ResizeObserver' in window) new ResizeObserver(layout).observe(grid);
+  else addEventListener('resize', layout);
+  requestAnimationFrame(layout);
+}
+
+/* ---------- LEARN LETTERS ---------- */
+SCREENS.letters = {
+  render(root, { index = null } = {}) {
+    if (index === null) renderLetterGrid(root);
+    else renderLetterDetail(root, index);
+  },
+  leave() { detailNav = null; },
+};
+
+function renderLetterGrid(root) {
+  const cells = LETTERS.map((L, i) =>
+    h('button', {
+      class: 'cell tappable', style: `background:${L.color}`, 'aria-label': L.ch,
+      onclick: () => { Sfx.tap(); go('letters', { index: i }); },
+    }, L.ch, state.done.letters[L.ch] ? h('span', { class: 'check' }, '✅') : null));
+
+  const grid = h('div', { class: 'grid' }, cells);
+  root.append(topBar({ title: 'ABC' }), grid);
+  fitGrid(grid, LETTERS.length);
+  say('Tap a letter!');
+}
+
+// Set while a letter/number detail screen is open, so desktop arrow keys can page through items.
+let detailNav = null;
+document.addEventListener('keydown', e => {
+  if (!detailNav) return;
+  if (e.key === 'ArrowRight') detailNav(1);
+  if (e.key === 'ArrowLeft') detailNav(-1);
+});
+
+function renderLetterDetail(root, index) {
+  const L = LETTERS[index];
+
+  const big = h('button', { class: 'big-letters pop-in', style: `color:${L.color}`, 'aria-label': L.ch + ' ' + L.lower },
+    L.ch + L.lower);
+  const pic = h('button', { class: 'big-emoji float', 'aria-label': L.word }, L.emoji);
+  const line = h('div', { class: 'word-line' }, h('b', {}, L.ch), ' is for ', L.word);
+
+  const prev = h('button', {
+    class: 'arrow tappable', 'aria-label': 'Previous letter', disabled: index === 0,
+    onclick: () => step(-1),
+  }, '◀');
+  const next = h('button', {
+    class: 'arrow tappable', 'aria-label': 'Next letter', disabled: index === LETTERS.length - 1,
+    onclick: () => step(1),
+  }, '▶');
+
+  function step(d) {
+    const j = index + d;
+    if (j < 0 || j >= LETTERS.length) return;
+    Sfx.tap();
+    go('letters', { index: j });
+  }
+  detailNav = step;
+
+  /** Speak "A is for Apple." and give a little bounce. */
+  function speak() {
+    say(`${L.spoken} is for ${L.word}.`);   // letter named once only
+    bounce(big); bounce(pic);
+  }
+  big.addEventListener('click', () => { Sfx.pop(); speak(); });
+  pic.addEventListener('click', () => { Sfx.pop(); speak(); });
+
+  const card = h('div', { class: 'card' }, big, pic, line);
+
+  root.append(
+    topBar({
+      extra: h('button', {
+        class: 'round-btn tappable', 'aria-label': 'All letters',
+        onclick: () => { Sfx.tap(); go('letters'); },
+      }, '🔤'),
+    }),
+    h('div', { class: 'detail' }, prev, card, next),
+  );
+
+  // Mark as completed; celebrate the first time a letter is seen.
+  if (markDone('letters', L.ch)) {
+    setTimeout(() => { Sfx.win(); burstFrom(card, 40); }, 250);
+  }
+  speak();
+}
+
+/* ---------- LEARN NUMBERS ---------- */
+let countTimers = [];     // pending auto-count timeouts (cleared when leaving)
+function clearCountTimers() { countTimers.forEach(clearTimeout); countTimers = []; }
+
+SCREENS.numbers = {
+  render(root, { index = null } = {}) {
+    if (index === null) renderNumberGrid(root);
+    else renderNumberDetail(root, index);
+  },
+  leave() { detailNav = null; clearCountTimers(); },
+};
+
+function renderNumberGrid(root) {
+  const cells = NUMBERS.map((N, i) =>
+    h('button', {
+      class: 'cell tappable', style: `background:${N.color}`, 'aria-label': N.word,
+      onclick: () => { Sfx.tap(); go('numbers', { index: i }); },
+    }, N.ch, state.done.numbers[N.ch] ? h('span', { class: 'check' }, '✅') : null));
+
+  const grid = h('div', { class: 'grid' }, cells);
+  root.append(topBar({ title: '123' }), grid);
+  fitGrid(grid, NUMBERS.length);
+  say('Tap a number!');
+}
+
+function renderNumberDetail(root, index) {
+  const N = NUMBERS[index];
+  const [one, many, emoji] = N.object;
+  const noun = N.n === 1 ? one : many;
+  const cap = N.word[0].toUpperCase() + N.word.slice(1);
+
+  const big = h('button', { class: 'big-letters big-number pop-in', style: `color:${N.color}`, 'aria-label': N.word }, N.ch);
+
+  // Size the objects so 20 of them still fit on a tablet.
+  const size = N.n <= 6 ? 'min(14vh, 20vw)' : N.n <= 12 ? 'min(10vh, 15vw)' : 'min(7.5vh, 11vw)';
+  const objs = [];
+  for (let i = 0; i < N.n; i++) {
+    objs.push(h('button', { class: 'obj', 'aria-label': noun, style: `font-size:${size}` }, emoji));
+  }
+  const field = N.n === 0
+    ? h('div', { class: 'objects none' }, 'none!')
+    : h('div', { class: 'objects' }, objs);
+
+  const line = h('div', { class: 'word-line' }, h('b', {}, cap), ` · ${N.n} ${noun}`);
+
+  // --- counting: tap objects one by one, or tap the big number to count them all ---
+  let counted = 0;
+  function countOne(el) {
+    if (el.classList.contains('counted')) return;
+    if (counted >= N.n) return;
+    counted++;
+    el.classList.add('counted');
+    el.append(h('span', { class: 'badge' }, counted));
+    bounce(el);
+    Sfx.tap();
+    say(NUMBER_WORDS[counted]);
+    if (counted === N.n) {
+      countTimers.push(setTimeout(() => { Sfx.win(); burstFrom(card, 50); }, 500));
+    }
+  }
+  function resetCount() {
+    clearCountTimers();
+    counted = 0;
+    objs.forEach(o => { o.classList.remove('counted'); o.querySelector('.badge')?.remove(); });
+  }
+  objs.forEach(o => o.addEventListener('click', () => {
+    if (counted >= N.n) resetCount();          // tapping after finishing starts over
+    countOne(o);
+  }));
+
+  function autoCount() {
+    resetCount();
+    objs.forEach((o, i) => countTimers.push(setTimeout(() => countOne(o), 700 + i * 850)));
+  }
+  function speakIntro() {
+    say(N.n === 0 ? `Zero. There are no ${many}.` : `${cap}. ${cap} ${noun}.`);
+    bounce(big);
+  }
+  big.addEventListener('click', () => {
+    Sfx.pop();
+    if (N.n === 0) speakIntro(); else { say(cap); bounce(big); autoCount(); }
+  });
+
+  const prev = h('button', {
+    class: 'arrow tappable', 'aria-label': 'Previous number', disabled: index === 0, onclick: () => step(-1),
+  }, '◀');
+  const next = h('button', {
+    class: 'arrow tappable', 'aria-label': 'Next number', disabled: index === NUMBERS.length - 1, onclick: () => step(1),
+  }, '▶');
+  function step(d) {
+    const j = index + d;
+    if (j < 0 || j >= NUMBERS.length) return;
+    Sfx.tap();
+    go('numbers', { index: j });
+  }
+  detailNav = step;
+
+  const card = h('div', { class: 'card' }, big, field, line);
+  root.append(
+    topBar({
+      extra: h('button', {
+        class: 'round-btn tappable', 'aria-label': 'All numbers',
+        onclick: () => { Sfx.tap(); go('numbers'); },
+      }, '🔢'),
+    }),
+    h('div', { class: 'detail' }, prev, card, next),
+  );
+
+  if (markDone('numbers', N.ch)) {
+    setTimeout(() => { Sfx.win(); burstFrom(card, 40); }, 250);
+  }
+  speakIntro();
+}
+
+/* ---------- TRACE IT ---------- */
+// What can be traced. Reuses the LETTERS / NUMBERS data above.
+const TRACE_SETS = {
+  letters: LETTERS.map(L => ({ ch: L.ch, key: 'L_' + L.ch, color: L.color, prompt: `Trace the letter ${L.spoken}!`, name: L.spoken })),
+  numbers: NUMBERS.map(N => ({ ch: N.ch, key: 'N_' + N.ch, color: N.color, prompt: `Trace the number ${N.word}!`, name: N.word })),
+};
+const TRACE_FONT = '"Arial Rounded MT Bold", "Arial Black", "Helvetica Neue", Arial, sans-serif';
+const TRACE_NEEDED = 0.85;      // fraction of the glyph that must be covered
+let traceCleanup = null;
+
+SCREENS.trace = {
+  render(root, { set = 'letters', index = 0 } = {}) { renderTrace(root, set, index); },
+  leave() { if (traceCleanup) traceCleanup(); traceCleanup = null; },
+};
+
+function renderTrace(root, set, index) {
+  const list = TRACE_SETS[set];
+  const item = list[index];
+
+  // Two stacked canvases: the guide (dotted glyph) underneath, the child's drawing on top.
+  const guide = h('canvas', { class: 'tc-guide' });
+  const draw = h('canvas', { class: 'tc-draw' });
+  const banner = h('div', { class: 'win-banner' });
+  const area = h('div', { class: 'trace-area' }, guide, draw, banner);
+
+  const go2 = d => { Sfx.tap(); go('trace', { set, index: (index + d + list.length) % list.length }); };
+  const prev = h('button', { class: 'big-btn tappable', 'aria-label': 'Previous', onclick: () => go2(-1) }, '◀');
+  const next = h('button', { class: 'big-btn tappable', 'aria-label': 'Next', onclick: () => go2(1) }, '▶');
+  const clearBtn = h('button', { class: 'big-btn clear tappable', 'aria-label': 'Clear', onclick: () => { Sfx.pop(); clear(); } }, '🧽');
+  const setBtn = (s, label) => h('button', {
+    class: 'round-btn set-btn tappable' + (s === set ? ' active' : ''), 'aria-label': s,
+    onclick: () => { Sfx.tap(); go('trace', { set: s, index: 0 }); },
+  }, label);
+
+  root.append(
+    topBar({ extra: [setBtn('letters', 'ABC'), setBtn('numbers', '123')] }),
+    area,
+    h('div', { class: 'trace-bar' }, prev, clearBtn, next),
+  );
+
+  let W = 0, H = 0, dpr = 1;
+  let samples = [], covered = [], coveredCount = 0;
+  let wide = null;                       // generous "inside the glyph" mask for the outside-the-lines check
+  let strokePts = 0, outPts = 0, last = null, done = false, hitR = 24, brush = 14;
+
+  /** Fit the glyph in the canvas and run `fn(ctx)` with the font + position set up. */
+  function layout(ctx, fn) {
+    ctx.font = `900 100px ${TRACE_FONT}`;
+    const m = ctx.measureText(item.ch);
+    const asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+    const L = m.actualBoundingBoxLeft, R = m.actualBoundingBoxRight;   // real ink extents
+    const k = Math.min(W * 0.94 / (L + R), H * 0.94 / (asc + desc));   // fill the whole play area
+    ctx.font = `900 ${100 * k}px ${TRACE_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.lineJoin = 'round';
+    fn(ctx, W / 2 - (R - L) * k / 2, H / 2 - (asc + desc) * k / 2 + asc * k, 100 * k);
+  }
+
+  function setup() {
+    const r = area.getBoundingClientRect();
+    W = Math.floor(r.width); H = Math.floor(r.height); dpr = window.devicePixelRatio || 1;
+    if (W < 50 || H < 50) return;
+    for (const cv of [guide, draw]) { cv.width = W * dpr; cv.height = H * dpr; }
+
+    // Guide: pale filled glyph with a dotted outline.
+    const g = guide.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    layout(g, (c, x, y, fs) => {
+      c.fillStyle = '#f1ecdc'; c.fillText(item.ch, x, y);
+      c.strokeStyle = '#8d8670'; c.lineWidth = Math.max(4, fs * 0.025);
+      c.lineCap = 'round'; c.setLineDash([1, Math.max(12, fs * 0.07)]);
+      c.strokeText(item.ch, x, y);
+    });
+
+    // Masks (offscreen): `core` = points we need the child to cover, `wide` = how far off the glyph is still "close".
+    const m = document.createElement('canvas'); m.width = W; m.height = H;
+    const mc = m.getContext('2d', { willReadFrequently: true });
+    let fsize = 100;
+    layout(mc, (c, x, y, fs) => { fsize = fs; c.fillStyle = '#000'; c.fillText(item.ch, x, y); });
+    const core = mc.getImageData(0, 0, W, H).data;
+    layout(mc, (c, x, y, fs) => { c.strokeStyle = '#000'; c.lineWidth = fs * 0.35; c.strokeText(item.ch, x, y); });
+    wide = mc.getImageData(0, 0, W, H).data;
+
+    // Coverage matches what is visibly painted: a glyph point counts only once the child's line has
+    // actually been drawn over it. (Brush is fat enough that one pass along the glyph covers its width.)
+    brush = Math.max(16, fsize * 0.085);    // visible line radius
+    hitR = brush * 0.95;
+    const inside = (d, x, y) => x >= 0 && y >= 0 && x < W && y < H && d[((y | 0) * W + (x | 0)) * 4 + 3] > 128;
+    const step = Math.max(5, Math.round(fsize / 30));
+    samples = [];
+    for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (inside(core, x, y)) samples.push({ x, y });
+    clear();
+  }
+
+  function clear() {
+    draw.getContext('2d').clearRect(0, 0, draw.width, draw.height);
+    covered = new Array(samples.length).fill(false);
+    coveredCount = 0; strokePts = 0; outPts = 0; last = null; done = false;
+    banner.textContent = ''; banner.className = 'win-banner';
+    next.classList.remove('pulse');
+  }
+
+  const pos = e => { const r = draw.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+  /** Paint a segment and register it against the glyph. */
+  function stroke(a, b) {
+    const c = draw.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.strokeStyle = c.fillStyle = item.color;
+    c.lineWidth = brush * 2; c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    if (a === b) { c.beginPath(); c.arc(a.x, a.y, brush, 0, 7); c.fill(); }
+
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.ceil(dist / (hitR * 0.5)));
+    for (let i = 0; i <= n; i++) {
+      const px = a.x + (b.x - a.x) * i / n, py = a.y + (b.y - a.y) * i / n;
+      strokePts++;
+      const ix = Math.round(px), iy = Math.round(py);
+      if (!(ix >= 0 && iy >= 0 && ix < W && iy < H && wide[(iy * W + ix) * 4 + 3] > 128)) outPts++;
+      const r2 = hitR * hitR;
+      for (let s = 0; s < samples.length; s++) {
+        if (covered[s]) continue;
+        const dx = samples[s].x - px, dy = samples[s].y - py;
+        if (dx * dx + dy * dy < r2) { covered[s] = true; coveredCount++; }
+      }
+    }
+    check();
+  }
+
+  function check() {
+    if (done || !samples.length) return;
+    const cov = coveredCount / samples.length;
+    const outRatio = strokePts ? outPts / strokePts : 0;   // scribbling all over the page doesn't count
+    if (cov >= TRACE_NEEDED && outRatio < 0.5) success();
+  }
+
+  function success() {
+    done = true; last = null;
+    const firstTime = !state.done.trace[item.key];
+    if (firstTime) {
+      state.done.trace[item.key] = 1;
+      addStars(1);                         // one star the first time each one is traced
+    }
+    markDone(set, item.ch);
+    banner.textContent = firstTime ? '⭐' : '🌟';
+    banner.className = 'win-banner show';
+    next.classList.add('pulse');
+    Sfx.win(); if (firstTime) setTimeout(() => Sfx.star(), 450);
+    burstFrom(area, 110);
+    say(`Great job! That's ${item.name}!`);
+  }
+
+  draw.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    draw.setPointerCapture(e.pointerId);
+    last = pos(e);
+    stroke(last, last);
+  });
+  draw.addEventListener('pointermove', e => {
+    if (!last) return;
+    e.preventDefault();
+    const p = pos(e); stroke(last, p); last = p;
+  });
+  ['pointerup', 'pointercancel'].forEach(t => draw.addEventListener(t, () => { last = null; }));
+  // iOS Safari: stop the page from scrolling/zooming while a finger is on the canvas
+  draw.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+  const onResize = () => setup();
+  addEventListener('resize', onResize);
+  traceCleanup = () => removeEventListener('resize', onResize);
+
+  requestAnimationFrame(() => { setup(); say(item.prompt); });
+}
+
+/* ---------- STICKER BOARD ---------- */
+SCREENS.stickers = {
+  render(root) {
+    const unlocked = Math.min(STICKERS.length, Math.floor(state.stars / STARS_PER_STICKER));
+    const items = STICKERS.map((s, i) =>
+      h('div', { class: 'sticker ' + (i < unlocked ? 'pop-in' : 'locked'), style: `animation-delay:${i * 30}ms` },
+        h('span', {}, i < unlocked ? s : s)));
+
+    const toNext = STARS_PER_STICKER - (state.stars % STARS_PER_STICKER);
+    root.append(
+      topBar({ title: '🏆' }),
+      h('div', { class: 'sticker-grid' }, items),
+      h('p', { class: 'hint' }, unlocked >= STICKERS.length ? 'You got them all! 🎉' : `⭐ ${toNext} more for a new sticker!`),
+    );
+    say(unlocked ? 'Look at your stickers!' : 'Win stars to get stickers!');
+  },
+};
+
+
+/* ==========================================================
+   9. PARENT AREA  –  long-press the title for 3 seconds
+   ========================================================== */
+const parentEl = document.getElementById('parent');
+const pSound = document.getElementById('p-sound');
+const pReset = document.getElementById('p-reset');
+const pClose = document.getElementById('p-close');
+let resetArmed = false;
+
+function attachParentLongPress(el) {
+  let timer = 0;
+  const cancel = () => clearTimeout(timer);
+  el.addEventListener('pointerdown', () => { cancel(); timer = setTimeout(openParent, 3000); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => el.addEventListener(t, cancel));
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function refreshParent() {
+  pSound.textContent = state.sound ? '🔊 Sound: ON' : '🔇 Sound: OFF';
+  pReset.textContent = resetArmed ? 'Tap again to erase everything' : 'Reset progress';
+}
+
+function openParent() {
+  resetArmed = false;
+  refreshParent();
+  parentEl.hidden = false;
+}
+
+pSound.addEventListener('click', () => {
+  state.sound = !state.sound;
+  saveState();
+  if (!state.sound) Speech.stop();
+  refreshParent();
+  Sfx.pop();
+});
+
+pReset.addEventListener('click', () => {
+  if (!resetArmed) { resetArmed = true; refreshParent(); return; }   // two taps so it can't happen by accident
+  const keepSound = state.sound;
+  state = defaultState();
+  state.sound = keepSound;
+  saveState();
+  parentEl.hidden = true;
+  go('home');
+});
+
+pClose.addEventListener('click', () => { parentEl.hidden = true; });
+
+
+/* ==========================================================
+   10. START
+   ========================================================== */
+
+// Belt and braces against accidental zoom on tablets (iOS ignores user-scalable=no).
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t =>
+  document.addEventListener(t, e => e.preventDefault()));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
+
+Speech.init();
+go('home');
