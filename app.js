@@ -64,12 +64,12 @@ const STICKERS = ['🐶', '🐱', '🦁', '🐼', '🦄', '🐸', '🐙', '🦋'
 // Home-screen tiles. A tile only shows up once a screen with the same id exists in SCREENS,
 // so unfinished activities stay hidden automatically.
 const ACTIVITIES = [
-  { id: 'letters',  icon: 'ABC', text: true,  label: 'Letters',  say: 'Letters!',       color: '#e5383b' },
-  { id: 'numbers',  icon: '123', text: true,  label: 'Numbers',  say: 'Numbers!',       color: '#1d7fd1' },
-  { id: 'trace',    icon: '✏️',               label: 'Trace',    say: 'Trace it!',      color: '#2a9d3f' },
-  { id: 'find',     icon: '🔍',               label: 'Find it',  say: 'Find it!',       color: '#7b4fc9' },
-  { id: 'count',    icon: '🐟',               label: 'Count',    say: 'Count and tap!', color: '#e76f00' },
-  { id: 'stickers', icon: '🏆',               label: 'Stickers', say: 'My stickers!',   color: '#d6358f' },
+  { id: 'letters',  icon: 'ABC', text: true,  label: 'Letters',  say: 'Letters!',            color: '#e5383b' },
+  { id: 'numbers',  icon: '123', text: true,  label: 'Numbers',  say: 'Numbers!',          color: '#1d7fd1' },
+  { id: 'trace',    icon: '✏️',               label: 'Trace',    say: 'Trace it!',        color: '#2a9d3f' },
+  { id: 'find',     icon: '🔍',               label: 'Find it',  say: 'Find it!',            color: '#7b4fc9' },
+  { id: 'count',    icon: '🐟',               label: 'Count',    say: 'Count and tap!',          color: '#e76f00' },
+  { id: 'stickers', icon: '🏆',               label: 'Stickers', say: 'My stickers!',        color: '#d6358f' },
 ];
 
 
@@ -82,6 +82,8 @@ function defaultState() {
   return {
     stars: 0,
     sound: true,
+    name: '',          // the child's name – stored only on this device, used so the app can talk to them
+    askedName: false,  // true once the name screen has been shown (or skipped)
     done: { letters: {}, numbers: {}, trace: {} },  // e.g. { letters: { A: 1 }, trace: { L_A: 1 } }
     miss: {},                            // wrong-answer counts per item, used by quizzes to repeat tricky ones
   };
@@ -120,6 +122,25 @@ function markDone(kind, key) {
 }
 
 
+/** Clean a typed name: trim, collapse spaces, max 16 characters. */
+function cleanName(raw) { return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 16); }
+
+/**
+ * Put the child's name into a phrase. Use it sparingly: only for the greeting and for rewards/celebrations. Write "{name}" where it belongs, e.g. "Great job, {name}!".
+ * With no name saved the phrase still reads naturally ("Great job!").
+ */
+function personalize(text) {
+  if (state.name) return text.replace(/\{name\}/g, state.name);
+  return text.replace(/,? \{name\}/g, '').replace(/\{name\},? ?/g, '');
+}
+
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+function timeGreeting() {
+  const hr = new Date().getHours();
+  return hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 /* ==========================================================
    3. SPEECH  –  speechSynthesis with graceful fallback
    ========================================================== */
@@ -150,6 +171,7 @@ const Speech = {
 
   /** Say something. Always safe to call – shows a caption if we can't speak. */
   say(text) {
+    text = personalize(text);
     this.stop();
     if (!this.supported || !state.sound) { showCaption(text); return; }
     try {
@@ -343,6 +365,7 @@ function topBar({ title, extra } = {}) {
 const SCREENS = {};            // name -> { render(root, params), leave?() }
 const rootEl = document.getElementById('screen');
 let currentScreen = null;
+let greeted = false;       // has the greeting been spoken this visit?
 
 function go(name, params = {}) {
   if (currentScreen && currentScreen.leave) currentScreen.leave();
@@ -361,7 +384,7 @@ function go(name, params = {}) {
 
 /* ---------- HOME ---------- */
 SCREENS.home = {
-  render(root) {
+  render(root, { first = false } = {}) {
     const title = h('h1', { class: 'home-title', id: 'title' }, 'Tiny Tappers');
     attachParentLongPress(title);
 
@@ -381,9 +404,59 @@ SCREENS.home = {
     );
 
     root.append(
-      h('div', { class: 'home-head' }, title, starPill()),
+      h('div', { class: 'home-head' },
+        h('div', {}, title, state.name ? h('div', { class: 'hello' }, `${timeGreeting()}, ${state.name}! 👋`) : null),
+        starPill()),
       h('div', { class: 'home-tiles' }, tiles),
     );
+
+    // Speak a warm greeting once per visit. Browsers block speech until the first tap, so on a fresh
+    // page load we show a big waving button first; tapping it greets the child.
+    if (!greeted) {
+      const greet = () => {
+        greeted = true;
+        say(first ? 'Hi {name}! I\'m so happy to meet you! Let\'s play together!'
+                  : `${timeGreeting()}, {name}! I'm so happy to see you! What shall we play?`);
+      };
+      if (gestured || !Speech.supported || !state.sound) greet();
+      else {
+        const wave = h('button', {
+          class: 'start-overlay', 'aria-label': 'Say hello',
+          onclick: () => { wave.remove(); Sfx.win(); Confetti.burst(); greet(); },
+        }, h('div', { class: 'wave float' }, '👋'), state.name ? h('div', { class: 'wave-name' }, 'Hi ' + state.name + '!') : null);
+        root.append(wave);
+      }
+    }
+  },
+};
+
+/* ---------- NAME (asked on first run; parents can change it later) ---------- */
+SCREENS.name = {
+  render(root) {
+    const input = h('input', {
+      class: 'name-input', type: 'text', maxlength: '16', autocomplete: 'off', autocapitalize: 'words',
+      spellcheck: 'false', placeholder: 'Name', value: state.name, 'aria-label': 'Child name',
+    });
+    const save = () => {
+      state.name = cleanName(input.value);
+      state.askedName = true;
+      saveState();
+      Sfx.win();
+      greeted = false;
+      go('home', { first: true });
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+    root.append(h('div', { class: 'name-wrap' },
+      h('div', { class: 'name-emoji float' }, '🧒'),
+      h('h1', { class: 'screen-title' }, 'What is your name?'),
+      input,
+      h('div', { class: 'name-btns' },
+        h('button', {
+          class: 'big-btn tappable', 'aria-label': 'Skip',
+          onclick: () => { state.askedName = true; saveState(); go('home'); },
+        }, 'Skip'),
+        h('button', { class: 'big-btn pulse save tappable', 'aria-label': 'Save', onclick: save }, '✅'))));
+    say('Hi there! What is your name?');
   },
 };
 
@@ -470,8 +543,8 @@ function renderLetterDetail(root, index) {
   detailNav = step;
 
   /** Speak "A is for Apple." and give a little bounce. */
-  function speak() {
-    say(`${L.spoken} is for ${L.word}.`);   // letter named once only
+  function speak(praise = false) {
+    say(`${L.spoken} is for ${L.word}.` + (praise ? ' Yay!' : ''));   // letter named once only
     bounce(big); bounce(pic);
   }
   big.addEventListener('click', () => { Sfx.pop(); speak(); });
@@ -490,10 +563,9 @@ function renderLetterDetail(root, index) {
   );
 
   // Mark as completed; celebrate the first time a letter is seen.
-  if (markDone('letters', L.ch)) {
-    setTimeout(() => { Sfx.win(); burstFrom(card, 40); }, 250);
-  }
-  speak();
+  const firstTime = markDone('letters', L.ch);
+  if (firstTime) setTimeout(() => { Sfx.win(); burstFrom(card, 40); }, 250);
+  speak(firstTime);
 }
 
 /* ---------- LEARN NUMBERS ---------- */
@@ -551,7 +623,7 @@ function renderNumberDetail(root, index) {
     el.append(h('span', { class: 'badge' }, counted));
     bounce(el);
     Sfx.tap();
-    say(NUMBER_WORDS[counted]);
+    say(counted === N.n ? `${NUMBER_WORDS[counted]}! You counted them all, {name}!` : NUMBER_WORDS[counted]);
     if (counted === N.n) {
       countTimers.push(setTimeout(() => { Sfx.win(); burstFrom(card, 50); }, 500));
     }
@@ -613,8 +685,8 @@ function renderNumberDetail(root, index) {
 /* ---------- TRACE IT ---------- */
 // What can be traced. Reuses the LETTERS / NUMBERS data above.
 const TRACE_SETS = {
-  letters: LETTERS.map(L => ({ ch: L.ch, key: 'L_' + L.ch, color: L.color, prompt: `Trace the letter ${L.spoken}!`, name: L.spoken })),
-  numbers: NUMBERS.map(N => ({ ch: N.ch, key: 'N_' + N.ch, color: N.color, prompt: `Trace the number ${N.word}!`, name: N.word })),
+  letters: LETTERS.map(L => ({ ch: L.ch, key: 'L_' + L.ch, color: L.color, prompt: `Can you trace the letter ${L.spoken}?`, name: L.spoken })),
+  numbers: NUMBERS.map(N => ({ ch: N.ch, key: 'N_' + N.ch, color: N.color, prompt: `Can you trace the number ${N.word}?`, name: N.word })),
 };
 const TRACE_FONT = '"Arial Rounded MT Bold", "Arial Black", "Helvetica Neue", Arial, sans-serif';
 const TRACE_NEEDED = 0.85;      // fraction of the glyph that must be covered
@@ -657,6 +729,8 @@ function renderTrace(root, set, index) {
 
   /** Fit the glyph in the canvas and run `fn(ctx)` with the font + position set up. */
   function layout(ctx, fn) {
+    ctx.textAlign = 'center';            // must be set BEFORE measuring: the ink extents are relative to it
+    ctx.textBaseline = 'alphabetic';
     ctx.font = `900 100px ${TRACE_FONT}`;
     const m = ctx.measureText(item.ch);
     const asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
@@ -761,7 +835,7 @@ function renderTrace(root, set, index) {
     next.classList.add('pulse');
     Sfx.win(); if (firstTime) setTimeout(() => Sfx.star(), 450);
     burstFrom(area, 110);
-    say(`Great job! That's ${item.name}!`);
+    say(pick([`Great job, {name}! That's ${item.name}!`, `Wow, {name}! You did it! That's ${item.name}!`, `Yay {name}! You traced ${item.name}!`]));
   }
 
   draw.addEventListener('pointerdown', e => {
@@ -841,6 +915,8 @@ pSound.addEventListener('click', () => {
   Sfx.pop();
 });
 
+document.getElementById('p-name').addEventListener('click', () => { parentEl.hidden = true; go('name'); });
+
 pReset.addEventListener('click', () => {
   if (!resetArmed) { resetArmed = true; refreshParent(); return; }   // two taps so it can't happen by accident
   const keepSound = state.sound;
@@ -848,7 +924,8 @@ pReset.addEventListener('click', () => {
   state.sound = keepSound;
   saveState();
   parentEl.hidden = true;
-  go('home');
+  greeted = false;
+  go('name');           // fresh start: ask for the name again
 });
 
 pClose.addEventListener('click', () => { parentEl.hidden = true; });
@@ -864,5 +941,9 @@ pClose.addEventListener('click', () => { parentEl.hidden = true; });
 document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', e => e.preventDefault());
 
+// Browsers only allow speech after a tap, so remember when the first tap happens.
+let gestured = false;
+document.addEventListener('pointerdown', () => { gestured = true; }, true);
+
 Speech.init();
-go('home');
+go(state.askedName ? 'home' : 'name');
