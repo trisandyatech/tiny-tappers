@@ -83,6 +83,7 @@ function defaultState() {
     stars: 0,
     sound: true,
     name: '',          // the child's name – stored only on this device, used so the app can talk to them
+    stickersSeen: 0,   // how many unlocked stickers the child has already looked at on the board
     pen: '',           // chosen pencil colour for Trace It
     askedName: false,  // true once the name screen has been shown (or skipped)
     done: { letters: {}, numbers: {}, trace: {} },  // e.g. { letters: { A: 1 }, trace: { L_A: 1 } }
@@ -109,9 +110,13 @@ function saveState() {
 
 /** Give the child stars (called by quizzes). */
 function addStars(n = 1) {
+  const before = Math.floor(state.stars / STARS_PER_STICKER);
   state.stars += n;
   saveState();
   updateStarCounters();
+  // Crossed a sticker milestone? Celebrate with the reward animation.
+  const after = Math.min(STICKERS.length, Math.floor(state.stars / STARS_PER_STICKER));
+  if (after > before) queueStickerReward(STICKERS[after - 1]);
 }
 
 /** Remember that a letter/number was completed. Returns true the first time. */
@@ -238,6 +243,25 @@ const Sfx = {
   tap()   { this.note(520, 0, 0.12, 'triangle', 0.18); },
   pop()   { this.note(700, 0, 0.1, 'sine', 0.2); this.note(990, 0.05, 0.12, 'sine', 0.15); },
   win()   { [523, 659, 784, 1047].forEach((f, i) => this.note(f, i * 0.1, 0.25, 'triangle', 0.22)); },
+  // Fanfare for a new sticker: rising arpeggio, a bright chord, then sparkles
+  sticker() {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.note(f, i * 0.09, 0.3, 'triangle', 0.22));
+    [1047, 1319, 1568].forEach(f => this.note(f, 0.55, 0.9, 'sine', 0.14));
+    for (let i = 0; i < 6; i++) this.note(1800 + Math.random() * 1600, 0.7 + i * 0.12, 0.15, 'sine', 0.08);
+  },
+  whoosh() {
+    const ctx = this.audio();
+    if (!ctx || !state.sound) return;
+    const t = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(900, t + 0.35);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.15, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t); osc.stop(t + 0.45);
+  },
   star()  { this.note(880, 0, 0.12, 'sine', 0.2); this.note(1320, 0.1, 0.3, 'sine', 0.2); },
   oops()  { this.note(330, 0, 0.18, 'sine', 0.15); this.note(262, 0.16, 0.25, 'sine', 0.15); },  // soft, never harsh
 };
@@ -359,6 +383,39 @@ function topBar({ title, extra } = {}) {
   );
 }
 
+
+/* ---------- STICKER REWARD OVERLAY ---------- */
+let rewardOpen = false;      // true from the moment a reward is queued until it is dismissed (quizzes wait for it)
+
+/** Show the "you won a sticker!" celebration a moment from now (lets the star finish flying first). */
+function queueStickerReward(emoji) {
+  rewardOpen = true;
+  setTimeout(() => showStickerReward(emoji), 1800);
+}
+
+function showStickerReward(emoji) {
+  document.querySelector('.sticker-reward')?.remove();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    Sfx.tap();
+    overlay.classList.add('leaving');
+    setTimeout(() => { overlay.remove(); rewardOpen = false; }, 350);
+  };
+  const overlay = h('button', { class: 'sticker-reward', 'aria-label': 'New sticker!', onclick: close },
+    h('div', { class: 'rays' }),
+    h('div', { class: 'reward-sticker' }, emoji),
+    h('div', { class: 'reward-text' }, '🎉 New sticker! 🎉'));
+  document.body.append(overlay);
+
+  Sfx.whoosh();
+  setTimeout(() => Sfx.sticker(), 250);
+  // three bursts from the middle, a beat apart
+  [0, 350, 700].forEach(d => setTimeout(() => Confetti.burst(innerWidth / 2, innerHeight / 2.3, 90), d));
+  say(pick(['Wow, {name}! You won a new sticker!', 'Hooray, {name}! A brand new sticker!', 'Look, {name}! You got a new sticker!']));
+  setTimeout(close, 4500);          // closes itself; a tap closes it sooner
+}
 
 /* ==========================================================
    7. ROUTER
@@ -941,6 +998,7 @@ function renderFind(root, set) {
   }
 
   function newRound() {
+    if (rewardOpen) { findTimers.push(setTimeout(newRound, 400)); return; }   // wait for the sticker celebration
     locked = false; missedThisRound = false;
     target = chooseTarget(); last = target;
     const choices = state.stars >= 10 ? 4 : 3;          // a bit harder once they've earned some stars
@@ -1021,6 +1079,7 @@ function renderCountGame(root) {
   }
 
   function newRound() {
+    if (rewardOpen) { countGameTimers.push(setTimeout(newRound, 400)); return; }   // wait for the sticker celebration
     locked = false; missedThisRound = false; tapped = 0;
     n = chooseCount(); last = n;
     obj = pick(COUNT_OBJECTS);
@@ -1095,9 +1154,19 @@ function renderCountGame(root) {
 SCREENS.stickers = {
   render(root) {
     const unlocked = Math.min(STICKERS.length, Math.floor(state.stars / STARS_PER_STICKER));
-    const items = STICKERS.map((s, i) =>
-      h('div', { class: 'sticker ' + (i < unlocked ? 'pop-in' : 'locked'), style: `animation-delay:${i * 30}ms` },
-        h('span', {}, i < unlocked ? s : s)));
+    const seen = Math.min(state.stickersSeen || 0, unlocked);
+    const items = STICKERS.map((s, i) => {
+      const open = i < unlocked, isNew = open && i >= seen;
+      const el = h('button', {
+        class: 'sticker tappable ' + (open ? (isNew ? 'new' : 'pop-in') : 'locked'),
+        style: `animation-delay:${i * 30}ms`, 'aria-label': open ? 'Sticker' : 'Locked sticker',
+        onclick: () => {
+          if (open) { Sfx.pop(); bounce(el); burstFrom(el, 18); }
+          else { Sfx.oops(); bounce(el, 'wiggle'); say('Win more stars to unlock this one!'); }
+        },
+      }, h('span', {}, s), isNew ? h('i', { class: 'sparkle' }, '✨') : null);
+      return el;
+    });
 
     const toNext = STARS_PER_STICKER - (state.stars % STARS_PER_STICKER);
     root.append(
@@ -1105,7 +1174,14 @@ SCREENS.stickers = {
       h('div', { class: 'sticker-grid' }, items),
       h('p', { class: 'hint' }, unlocked >= STICKERS.length ? 'You got them all! 🎉' : `⭐ ${toNext} more for a new sticker!`),
     );
-    say(unlocked ? 'Look at your stickers!' : 'Win stars to get stickers!');
+
+    if (unlocked > seen) {            // there are brand new stickers: a little fanfare
+      state.stickersSeen = unlocked; saveState();
+      setTimeout(() => { Sfx.sticker(); Confetti.burst(innerWidth / 2, innerHeight / 3, 70); }, 300);
+      say('Look at your new stickers!');
+    } else {
+      say(unlocked ? 'Look at your stickers!' : 'Win stars to get stickers!');
+    }
   },
 };
 
