@@ -539,3 +539,73 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 }
 .stall.cheer .bigcard { animation: bounce .7s ease-in-out 2; }
 .deco.t1, .deco.t2 { font-size: clamp(60px, 18vw, 140px); }
+
+/* ---------- Missing-number cards + memory cards ---------- */
+.bigcard.sm { width: calc(var(--ts) * .8); height: calc(var(--ts) * .8); font-size: calc(var(--ts) * .5); border-radius: 20px; }
+.memcard { background: #7b4fc9; }
+.grid.fit .memcard.up, .grid.fit .memcard.found { background: #fff; text-shadow: none; }
+.grid.fit .memcard.found { background: #fff0b3; outline: 5px solid #2a9d3f; outline-offset: -5px; }
+
+/* ==========================================================
+   Tile layouts (home + puzzles): fixed-size tiles that wrap onto extra rows,
+   centred, instead of stretching into tall thin columns.
+   ========================================================== */
+.home-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 230px));
+  grid-auto-rows: auto;
+  justify-content: center;
+  align-content: start;
+  gap: var(--gap);
+}
+@media (min-width: 700px) {
+  .home-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 260px));
+    grid-auto-rows: auto;
+    gap: 18px;
+  }
+}
+.home-tiles .tile { aspect-ratio: 1 / .92; width: 100%; min-height: 0; }
+@media (max-height: 500px) {
+  .home-tiles { grid-template-columns: repeat(auto-fit, minmax(110px, 170px)); grid-auto-rows: auto; }
+}
+
+
+/* ==========================================================
+   Tile screens (home + puzzles): fitGrid() sizes the grid so the tiles fill the whole screen,
+   and everything inside a tile scales from --fs (set by fitGrid).
+   ========================================================== */
+.grid.tiles { padding: 4px 4px 12px; }
+.grid.fit .tile { aspect-ratio: auto; min-height: 0; width: auto; border-radius: clamp(20px, 5vw, 36px); gap: 2px; padding: 4px; }
+.grid.tiles .tile .icon { font-size: calc(var(--fs, 60px) * 1.1); }
+.grid.tiles .tile .icon.text { font-size: calc(var(--fs, 60px) * .75); letter-spacing: 0; white-space: nowrap; }
+.grid.tiles .tile .label { font-size: max(14px, calc(var(--fs, 60px) * .26)); line-height: 1.1; text-align: center; }
+
+/* ---------- Ocean scene: water, drifting fish, bobbing bubbles ---------- */
+.forest.scene-ocean { background: linear-gradient(#bfe9ff 0%, #bfe9ff 12%, #5fc0ec 12%, #2a8fd0 55%, #165a99 100%); }
+.scene-ocean .deco.sun { top: 1%; }
+.scene-ocean .deco.cloud { top: 1%; }
+.scene-ocean .deco.t1 { top: 22%; left: -12%; font-size: clamp(44px, 12vw, 90px); animation: drift 11s linear infinite; }
+.scene-ocean .deco.t3 { top: 36%; left: -12%; font-size: clamp(34px, 9vw, 70px); animation: drift 16s 3s linear infinite; }
+.scene-ocean .deco.t2 { top: 16%; left: 70%; font-size: clamp(36px, 10vw, 70px); opacity: .85; animation: float 3.5s ease-in-out infinite; }
+@keyframes drift { from { transform: translateX(0) scaleX(-1); } to { transform: translateX(calc(100vw + 20vmin)) scaleX(-1); } }
+.treats.school { border: 0; background: rgba(255, 255, 255, .35); font-size: clamp(20px, 5.5vw, 34px); }
+
+/* ==========================================================
+   STORIES
+   ========================================================== */
+.grid.tiles .tile { position: relative; }
+.grid.tiles .tile .check { position: absolute; top: 8px; right: 12px; font-size: calc(var(--fs, 60px) * .3); text-shadow: none; }
+.card.story { justify-content: space-evenly; text-align: center; padding: 12px 16px; }
+.scene-emoji { background: none; line-height: 1.05; white-space: nowrap; }
+.story-text {
+  background: none; font-size: clamp(22px, min(7cqh, 5.4cqw), 46px); line-height: 1.25; color: var(--ink);
+  max-width: 100%;
+}
+.dots { display: flex; gap: 8px; justify-content: center; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: #e3dcc6; }
+.dot.past { background: #ffd23f; }
+.dot.on { background: #e5383b; transform: scale(1.3); }
+.arrow.pulse-btn { background: #2a9d3f; animation: pulse .8s ease-in-out infinite; }
+@media (min-width: 700px) and (min-aspect-ratio: 1/1), (orientation: landscape) and (min-width: 560px) {
+  .detail .card.story { width: min(74vw, 980px); height: 100%; max-height: 100%; }
+}

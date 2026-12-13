@@ -74,7 +74,118 @@ const SHAPE_DATA = [
   ['circle', '🔴'], ['square', '🟦'], ['triangle', '🔺'], ['star', '⭐'], ['heart', '❤️'], ['diamond', '🔶'], ['moon', '🌙'],
 ].map(([name, emoji]) => ({ name, emoji }));
 
+// "Who eats what?" puzzle: [animal, emoji, food name, food emoji, sentence]
+const FRIEND_DATA = [
+  ['Monkey', '🐵', 'banana', '🍌', 'The monkey eats a banana!'], ['Rabbit', '🐰', 'carrot', '🥕', 'The rabbit eats a carrot!'],
+  ['Cat', '🐱', 'fish', '🐟', 'The cat eats a fish!'],           ['Dog', '🐶', 'bone', '🦴', 'The dog loves a bone!'],
+  ['Bee', '🐝', 'flower', '🌻', 'The bee loves a flower!'],      ['Cow', '🐮', 'grass', '🌾', 'The cow eats grass!'],
+  ['Mouse', '🐭', 'cheese', '🧀', 'The mouse eats cheese!'],     ['Bear', '🐻', 'honey', '🍯', 'The bear loves honey!'],
+].map(([animal, emoji, food, foodEmoji, line]) => ({ animal, emoji, food, foodEmoji, line }));
+
+// "Where do they live?" puzzle: [animal, emoji, home name, home emoji, sentence]
+const HOME_DATA = [
+  ['Fish', '🐟', 'water', '🌊', 'The fish lives in the water!'],   ['Bird', '🐦', 'nest', '🪺', 'The bird lives in a nest!'],
+  ['Bear', '🐻‍❄️', 'ice', '🧊', 'The polar bear lives on the ice!'], ['Camel', '🐪', 'desert', '🏜️', 'The camel lives in the desert!'],
+  ['Monkey', '🐒', 'jungle', '🌴', 'The monkey lives in the jungle!'], ['Cow', '🐮', 'barn', '🏠', 'The cow lives in the barn!'],
+].map(([animal, emoji, home, homeEmoji, line]) => ({ animal, emoji, home, homeEmoji, line }));
+
+// Sea puzzle: [letter, animal name, emoji]. One animal per letter – edit freely!
+const SEA_ANIMALS = [
+  ['C', 'Crab', '🦀'], ['D', 'Dolphin', '🐬'], ['F', 'Fish', '🐟'], ['L', 'Lobster', '🦞'], ['O', 'Octopus', '🐙'],
+  ['P', 'Pufferfish', '🐡'], ['S', 'Shark', '🦈'], ['T', 'Turtle', '🐢'], ['W', 'Whale', '🐳'],
+].map(([ch, word, emoji]) => ({ ch, word, emoji }));
+const SEA_FISH = ['🐟', '🐠', '🐡'];
+
 const FOREST_TREATS = ['🍓', '🍄', '🌰', '🍎'];   // what the animals hold in the counting version
+
+// Short stories. Each page is [scene emojis, sentence]. Pictures are emoji so the app stays offline and file-free.
+// "{name}" becomes the child's name. Add or edit stories freely – keep sentences short!
+const STORY_DATA = [
+  ['Dilly the Duck', '🦆', [
+    ['🦆🌊', 'Dilly the duck lives by a big pond.'],
+    ['🦆🐸', 'One day, she meets a green frog.'],
+    ['💦🐸🦆', 'Splash! They jump in the water.'],
+    ['🌧️☔', 'Rain falls. Drip, drop, drip!'],
+    ['🌈🦆🐸', 'A rainbow comes out. Dilly and Frog are happy.'],
+  ]],
+  ['Wormy and the Apple', '🐛', [
+    ['🐛🌳', 'Wormy the worm sees a big apple tree.'],
+    ['🍎✨', 'He sees a red, shiny apple.'],
+    ['🐛⬆️🍎', 'Up, up, up he goes!'],
+    ['😋🍎', 'Yum! Crunch, crunch, crunch!'],
+    ['🐛😴', 'Wormy is full. Time for a nap.'],
+  ]],
+  ['Bunny and the Carrot', '🐰', [
+    ['🐰🏡', 'Bunny wakes up. She is hungry.'],
+    ['🥕🌱', 'She finds a little carrot seed.'],
+    ['🌱💧☀️', 'She gives it water and sun.'],
+    ['🥕🥕🐰', 'Look! A big orange carrot grows!'],
+    ['🐰🥕❤️', 'Bunny shares it with her friends.'],
+  ]],
+  ['The Brave Little Star', '⭐', [
+    ['⭐🌙', 'A little star lives in the night sky.'],
+    ['⭐😢', 'She is afraid of the dark.'],
+    ['🌙💬⭐', 'The moon says, "You can shine!"'],
+    ['✨⭐✨', 'She shines and shines.'],
+    ['🌃⭐😊', 'Now the whole night is bright.'],
+  ]],
+  ['Sleepy Bear', '🐻', [
+    ['🐻🌳', 'Bear plays in the forest all day.'],
+    ['🐻🥱', 'Yawn! Bear is very sleepy.'],
+    ['🐻🛏️', 'He goes home to his cozy bed.'],
+    ['🌙⭐🐻', 'The moon and the stars say, "Shh."'],
+    ['🐻😴💤', 'Good night, {name}. Sleep well.'],
+  ]],
+  ['Ellie the Elephant', '🐘', [
+    ['🐘☀️', 'Ellie the elephant goes for a walk.'],
+    ['🐭😢', 'She sees a little mouse. He is sad.'],
+    ['⚽🌴', 'His ball is stuck up in a tree.'],
+    ['🐘⚽', 'Ellie reaches up with her long trunk.'],
+    ['🐭🐘😊', 'Thank you! Now they are best friends.'],
+  ]],
+  ['The Lost Kitten', '🐱', [
+    ['🐱🧶', 'A little kitten plays with a ball of yarn.'],
+    ['🐱🌫️', 'Oh no! She is lost.'],
+    ['🐶🐱', 'A kind dog hears her. Meow, meow!'],
+    ['🐶🐱🏡', 'He walks her all the way home.'],
+    ['🐱🥛❤️', 'Kitten drinks warm milk. She is safe.'],
+  ]],
+  ['Fishy Friends', '🐠', [
+    ['🐠🌊', 'Fishy swims in the big blue sea.'],
+    ['🐙🐠', 'He meets a friendly octopus.'],
+    ['🐢🐠', 'Then he meets a slow turtle.'],
+    ['🐠🐙🐢', 'They play hide and seek.'],
+    ['🐠🐙🐢🎉', 'The sea is full of friends!'],
+  ]],
+  ['Buzzy Bee', '🐝', [
+    ['🐝🌸', 'Buzzy the bee wakes up early.'],
+    ['🐝🌻', 'She flies to a big yellow flower.'],
+    ['🐝🍯', 'She makes sweet, sticky honey.'],
+    ['🐝🏠', 'She takes it back to her hive.'],
+    ['🐝🐝🍯', 'All the bees say, "Yummy honey!"'],
+  ]],
+  ['Rocket to the Moon', '🚀', [
+    ['🚀🌍', 'Zoom is a little rocket.'],
+    ['🚀🔥', 'Three, two, one, blast off!'],
+    ['🌟🚀🌟', 'Up, up, past the twinkly stars.'],
+    ['🌙🚀', 'Zoom lands on the soft, shiny moon.'],
+    ['🌙👋🌍', 'He waves to the Earth. Hello!'],
+  ]],
+  ['The Birthday Party', '🎂', [
+    ['🐶🎈', 'It is Pip the puppy\'s birthday.'],
+    ['🐱🐰🐶', 'His friends come to the party.'],
+    ['🎂🕯️', 'Look! A big cake with candles.'],
+    ['🐶💨🎂', 'Pip makes a wish. Whoosh!'],
+    ['🎉🐶🎁', 'Happy birthday, Pip!'],
+  ]],
+  ['Teddy\'s Picnic', '🧸', [
+    ['🧸🧺', 'Teddy packs a picnic basket.'],
+    ['🧸☀️🌳', 'He finds a sunny spot under a tree.'],
+    ['🍎🥪🧃', 'He has an apple, a sandwich and juice.'],
+    ['🐜🧸', 'Some tiny ants come to say hi.'],
+    ['🧸🐜🍪', 'Teddy shares his cookies. Yum!'],
+  ]],
+].map(([title, emoji, pages], i) => ({ title, emoji, pages, color: PALETTE[i % PALETTE.length] }));
 
 // Stickers unlock as stars are earned (one new sticker every STARS_PER_STICKER stars).
 const STARS_PER_STICKER = 2;
@@ -91,6 +202,7 @@ const ACTIVITIES = [
   { id: 'find',     icon: '🔍',               label: 'Find it',  say: 'Find it!',            color: '#7b4fc9' },
   { id: 'count',    icon: '🐟',               label: 'Count',    say: 'Count and tap!',          color: '#e76f00' },
   { id: 'puzzles',  icon: '🧩',               label: 'Puzzles',  say: 'Puzzles!',        color: '#0a9396' },
+  { id: 'stories',  icon: '📖',               label: 'Stories',  say: 'Story time!',     color: '#c77d00' },
   { id: 'stickers', icon: '🏆',               label: 'Stickers', say: 'My stickers!',        color: '#d6358f' },
 ];
 
@@ -108,7 +220,7 @@ function defaultState() {
     stickersSeen: 0,   // how many unlocked stickers the child has already looked at on the board
     pen: '',           // chosen pencil colour for Trace It
     askedName: false,  // true once the name screen has been shown (or skipped)
-    done: { letters: {}, numbers: {}, trace: {} },  // e.g. { letters: { A: 1 }, trace: { L_A: 1 } }
+    done: { letters: {}, numbers: {}, trace: {}, stories: {} },  // e.g. { letters: { A: 1 }, trace: { L_A: 1 } }
     miss: {},                            // wrong-answer counts per item, used by quizzes to repeat tricky ones
   };
 }
@@ -483,12 +595,14 @@ SCREENS.home = {
         h('div', { class: 'label' }, a.label)),
     );
 
+    const grid = h('div', { class: 'grid tiles' }, tiles);
     root.append(
       h('div', { class: 'home-head' },
         h('div', {}, title, state.name ? h('div', { class: 'hello' }, `${timeGreeting()}, ${state.name}! 👋`) : null),
         starPill()),
-      h('div', { class: 'home-tiles' }, tiles),
+      grid,
     );
+    fitGrid(grid, tiles.length);     // tiles fill the whole screen, wrapping onto more rows as needed
 
     // Speak a warm greeting once per visit. Browsers block speech until the first tap, so on a fresh
     // page load we show a big waving button first; tapping it greets the child.
@@ -1181,6 +1295,14 @@ const PUZZLES = [
   { kind: 'colors',  icon: '🎨', label: 'Colours',     say: 'Colours!',        color: '#7b4fc9' },
   { kind: 'shapes',  icon: '🔷', label: 'Shapes',      say: 'Shapes!',         color: '#1d7fd1' },
   { kind: 'case',    icon: '🔠', label: 'Big & small', say: 'Big and small letters!', color: '#e76f00' },
+  { kind: 'pictures', icon: '🍎', label: 'Picture ABC', say: 'Picture letters!', color: '#d6358f' },
+  { kind: 'friends', icon: '🐰', label: 'Who eats what?', say: 'Who eats what?', color: '#0a9396' },
+  { kind: 'homes',   icon: '🏠', label: 'Where do they live?', say: 'Where do they live?', color: '#c77d00' },
+  { kind: 'missing', icon: '1 _ 3', text: true, label: 'Missing number', say: 'Find the missing number!', color: '#1d7fd1' },
+  { kind: 'missingLetter', icon: 'A _ C', text: true, label: 'Missing letter', say: 'Find the missing letter!', color: '#7b4fc9' },
+  { kind: 'sea',      icon: '🐙', label: 'Sea ABC',    say: 'Sea animal letters!', color: '#1d7fd1' },
+  { kind: 'fishCount', icon: '🐠', label: 'Fish count', say: 'Count the fish!',     color: '#0a9396' },
+  { screen: 'memory', icon: '🃏', label: 'Memory', say: 'Memory game!', color: '#e5383b' },
 ];
 
 SCREENS.puzzles = {
@@ -1188,9 +1310,11 @@ SCREENS.puzzles = {
     const tiles = PUZZLES.map((p, i) =>
       h('button', {
         class: 'tile tappable', style: `background:${p.color};animation-delay:${i * 70}ms`, 'aria-label': p.label,
-        onclick: ev => { Sfx.pop(); say(p.say); bounce(ev.currentTarget); setTimeout(() => go('match', { kind: p.kind }), 650); },
-      }, h('div', { class: 'icon' }, p.icon), h('div', { class: 'label' }, p.label)));
-    root.append(topBar({ title: '🧩' }), h('div', { class: 'home-tiles' }, tiles));
+        onclick: ev => { Sfx.pop(); say(p.say); bounce(ev.currentTarget); setTimeout(() => go(p.screen || 'match', p.screen ? {} : { kind: p.kind }), 650); },
+      }, h('div', { class: 'icon' + (p.text ? ' text' : '') }, p.icon), h('div', { class: 'label' }, p.label)));
+    const grid = h('div', { class: 'grid tiles' }, tiles);
+    root.append(topBar({ title: '🧩' }), grid);
+    fitGrid(grid, tiles.length);
     say('Pick a puzzle!');
   },
 };
@@ -1274,6 +1398,97 @@ const MATCH_KINDS = {
   },
 };
 
+/** Small number/letter card used by the "missing" puzzles. */
+const seqCard = (text, color) => h('div', { class: 'bigcard sm', style: `color:${color}` }, text);
+
+Object.assign(MATCH_KINDS, {
+  pictures: {
+    scene: 'toys', decos: [['sun', '🎈'], ['cloud', '🧸'], ['t1', '🪁'], ['t2', '🚂'], ['t3', '🎨']],
+    ask: 'Which letter does each picture start with? Drag it over!',
+    build: count => weightedSample(LETTERS, L => missWeight('P_' + L.ch), count).map(L => ({
+      value: L.ch, key: 'P_' + L.ch, spoken: L.spoken, line: `${L.spoken} is for ${L.word}!`, markLetter: L.ch,
+      top: () => [h('button', { class: 'animal', 'aria-label': L.word, onclick: ev => { Sfx.pop(); say(L.word); bounce(ev.currentTarget); } }, L.emoji)],
+      tile: { text: L.ch, bg: L.color },
+    })),
+  },
+  friends: {
+    scene: 'farm', decos: [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🏡'], ['t2', '🌳'], ['t3', '🌾']],
+    ask: 'What does each animal like to eat? Drag the food over!',
+    build: count => weightedSample(FRIEND_DATA, f => missWeight('FR_' + f.food), count).map(f => ({
+      value: f.food, key: 'FR_' + f.food, spoken: f.food, line: f.line,
+      top: () => [animalEl({ word: f.animal, emoji: f.emoji })], tile: { text: f.foodEmoji, bg: '#ffffff' },
+    })),
+  },
+  homes: {
+    scene: 'garden', decos: [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🌳'], ['t2', '🌲'], ['t3', '🌷']],
+    ask: 'Where does each animal live? Drag its home over!',
+    build: count => weightedSample(HOME_DATA, f => missWeight('HM_' + f.home), count).map(f => ({
+      value: f.home, key: 'HM_' + f.home, spoken: f.home, line: f.line,
+      top: () => [animalEl({ word: f.animal, emoji: f.emoji })], tile: { text: f.homeEmoji, bg: '#ffffff' },
+    })),
+  },
+  missing: {            // number before, slot, number after
+    scene: 'farm', decos: [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🏡'], ['t2', '🌳'], ['t3', '🌾']],
+    ask: 'Which number is missing? Drag it into the gap!',
+    build: count => {
+      const max = state.stars < 5 ? 6 : state.stars < 15 ? 10 : 20;
+      const mids = []; for (let n = 2; n <= max - 1; n++) mids.push(n);
+      return weightedSample(mids, n => missWeight('MS_' + n), count).map(n => ({
+        value: String(n), key: 'MS_' + n, spoken: NUMBER_WORDS[n],
+        line: `${NUMBER_WORDS[n - 1]}, ${NUMBER_WORDS[n]}, ${NUMBER_WORDS[n + 1]}!`,
+        top: () => [seqCard(String(n - 1), PALETTE[(n - 1) % PALETTE.length])],
+        bottom: () => [seqCard(String(n + 1), PALETTE[(n + 1) % PALETTE.length])],
+        tile: { text: String(n), bg: PALETTE[n % PALETTE.length] },
+      }));
+    },
+  },
+  missingLetter: {      // letter before, slot, letter after
+    scene: 'toys', decos: [['sun', '🎈'], ['cloud', '🧸'], ['t1', '🪁'], ['t2', '🚂'], ['t3', '🎨']],
+    ask: 'Which letter is missing? Drag it into the gap!',
+    build: count => {
+      const mids = LETTERS.slice(1, -1);
+      return weightedSample(mids, L => missWeight('ML_' + L.ch), count).map(L => {
+        const i = LETTERS.indexOf(L), a = LETTERS[i - 1], b = LETTERS[i + 1];
+        return {
+          value: L.ch, key: 'ML_' + L.ch, spoken: L.spoken, line: `${a.spoken}, ${L.spoken}, ${b.spoken}!`, markLetter: L.ch,
+          top: () => [seqCard(a.ch, a.color)], bottom: () => [seqCard(b.ch, b.color)], tile: { text: L.ch, bg: L.color },
+        };
+      });
+    },
+  },
+});
+
+const SEA_DECOS = [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🐠'], ['t2', '🫧'], ['t3', '🐟']];
+Object.assign(MATCH_KINDS, {
+  sea: {
+    scene: 'ocean', decos: SEA_DECOS,
+    ask: 'Which letter does each sea animal start with? Drag it over!',
+    build: count => weightedSample(SEA_ANIMALS, a => missWeight('SE_' + a.ch), count).map(a => ({
+      value: a.ch, key: 'SE_' + a.ch, spoken: a.ch, line: `${a.ch} is for ${a.word}!`,
+      top: () => [animalEl(a)], tile: { text: a.ch, bg: PALETTE[a.ch.charCodeAt(0) % PALETTE.length] },
+    })),
+  },
+  fishCount: {
+    scene: 'ocean', decos: SEA_DECOS,
+    ask: 'How many fish are swimming? Drag the number over!',
+    build: count => {
+      const max = state.stars < 5 ? 5 : state.stars < 15 ? 8 : 10;
+      const nums = []; for (let i = 1; i <= max; i++) nums.push(i);
+      return weightedSample(nums, n => missWeight('FC_' + n), count).map(n => {
+        const fish = pick(SEA_FISH);
+        return {
+          value: String(n), key: 'FC_' + n, spoken: NUMBER_WORDS[n], line: `${NUMBER_WORDS[n]} fish!`,
+          top: () => [h('button', {
+            class: 'treats school', 'aria-label': n + ' fish',
+            onclick: ev => { Sfx.pop(); say(NUMBER_WORDS[n] + ' fish'); bounce(ev.currentTarget); },
+          }, fish.repeat(n))],
+          tile: { text: String(n), bg: PALETTE[n % PALETTE.length] },
+        };
+      });
+    },
+  },
+});
+
 SCREENS.match = {
   render(root, { kind = 'animals' } = {}) { renderMatch(root, kind); },
   leave() { matchTimers.forEach(clearTimeout); matchTimers = []; },
@@ -1306,7 +1521,8 @@ function renderMatch(root, kind) {
     stalls.replaceChildren(...items.map(it =>
       h('div', { class: 'stall pop-in', 'data-v': it.value },
         ...it.top(),
-        h('div', { class: 'slot' + (it.shadow ? ' has-shadow' : '') }, it.shadow ? h('span', { class: 'shadow-shape' }, it.shadow) : '?'))));
+        h('div', { class: 'slot' + (it.shadow ? ' has-shadow' : '') }, it.shadow ? h('span', { class: 'shadow-shape' }, it.shadow) : '?'),
+        ...(it.bottom ? it.bottom() : []))));
 
     tray.replaceChildren(...shuffle(items).map(it => {
       const tile = h('div', { class: 'ftile', style: `background:${it.tile.bg}`, 'aria-label': it.spoken }, it.tile.text);
@@ -1391,6 +1607,141 @@ function renderMatch(root, kind) {
 
   newRound();
 }
+
+/* ---------- MEMORY (flip cards, find the pairs) ---------- */
+let memTimers = [];
+SCREENS.memory = {
+  render(root) { renderMemory(root); },
+  leave() { memTimers.forEach(clearTimeout); memTimers = []; },
+};
+
+function renderMemory(root) {
+  const grid = h('div', { class: 'grid' });
+  root.append(topBar({
+    extra: h('button', { class: 'round-btn tappable', 'aria-label': 'All puzzles', onclick: () => { Sfx.tap(); go('puzzles'); } }, '🧩'),
+  }), grid);
+  fitGrid(grid, 6);
+
+  let open = [], locked = false, found = 0, pairs = 0;
+
+  function newRound() {
+    if (rewardOpen) { memTimers.push(setTimeout(newRound, 400)); return; }   // wait for the sticker celebration
+    pairs = state.stars >= 15 ? 6 : state.stars >= 8 ? 4 : 3;                   // 6, 8 or 12 cards
+    const animals = shuffle(FOREST_ANIMALS).slice(0, pairs);
+    grid.replaceChildren(...shuffle([...animals, ...animals]).map(a => {
+      const el = h('button', { class: 'cell memcard tappable', 'aria-label': 'Card', onclick: () => flip(el) }, '❓');
+      el._animal = a;
+      return el;
+    }));
+    if (grid._fit) grid._fit();
+    open = []; found = 0; locked = false;
+    say('Find the matching pairs!');
+  }
+
+  function flip(el) {
+    if (locked || el.classList.contains('up') || el.classList.contains('found')) return;
+    el.classList.add('up'); el.textContent = el._animal.emoji;
+    Sfx.tap(); bounce(el);
+    open.push(el);
+    if (open.length < 2) return;
+
+    locked = true;
+    const [x, y] = open;
+    if (x._animal === y._animal) {
+      found++;
+      [x, y].forEach(c => c.classList.add('found'));
+      open = [];
+      Sfx.pop(); burstFrom(x, 20); say(x._animal.word + '!');
+      locked = false;
+      if (found === pairs) finish();
+    } else {
+      memTimers.push(setTimeout(() => Sfx.oops(), 500));       // soft sound, no words
+      memTimers.push(setTimeout(() => {
+        [x, y].forEach(c => { c.classList.remove('up'); c.textContent = '❓'; });
+        open = []; locked = false;
+      }, 1200));
+    }
+  }
+
+  function finish() {
+    locked = true;
+    memTimers.push(setTimeout(() => {
+      Sfx.win(); burstFrom(grid, 100);
+      addStars(1); flyStar(grid);
+      say(pick(['Hooray, {name}! You found all the pairs!', 'Great memory, {name}!', 'Wow, {name}! You did it!']));
+      memTimers.push(setTimeout(newRound, 3400));
+    }, 1500));
+  }
+
+  newRound();
+}
+
+/* ---------- STORIES ---------- */
+let storyTimers = [];
+
+SCREENS.stories = {
+  render(root) {
+    const tiles = STORY_DATA.map((st, i) =>
+      h('button', {
+        class: 'tile tappable', style: `background:${st.color};animation-delay:${i * 50}ms`, 'aria-label': st.title,
+        onclick: ev => { Sfx.pop(); say(st.title); bounce(ev.currentTarget); setTimeout(() => go('story', { index: i }), 700); },
+      },
+        h('div', { class: 'icon' }, st.emoji),
+        h('div', { class: 'label' }, st.title),
+        state.done.stories[i] ? h('span', { class: 'check' }, '✅') : null));
+    const grid = h('div', { class: 'grid tiles' }, tiles);
+    root.append(topBar({ title: '📖' }), grid);
+    fitGrid(grid, tiles.length);
+    say('Pick a story!');
+  },
+};
+
+SCREENS.story = {
+  render(root, { index = 0, page = 0 } = {}) {
+    const st = STORY_DATA[index];
+    const [scene, text] = st.pages[page];
+    const isLast = page === st.pages.length - 1;
+
+    // Shrink the scene a little when it holds more pictures, so it always fits on one line.
+    const n = Math.max(1, Array.from(scene).filter(c => c.codePointAt(0) > 0x2000 && c !== '️' && c !== '‍').length);
+    const sceneEl = h('button', { class: 'scene-emoji pop-in', style: `font-size:min(34cqh, ${Math.floor(84 / n)}cqw)`, 'aria-label': 'Story picture' }, scene);
+    const textEl = h('button', { class: 'story-text', 'aria-label': 'Story text' }, personalize(text));
+    const dots = h('div', { class: 'dots' }, st.pages.map((_, i) => h('span', { class: 'dot' + (i === page ? ' on' : i < page ? ' past' : '') })));
+    const card = h('div', { class: 'card story' }, sceneEl, textEl, dots);
+
+    const read = () => { say(text); bounce(sceneEl); };
+    sceneEl.addEventListener('click', () => { Sfx.pop(); read(); });
+    textEl.addEventListener('click', () => { Sfx.pop(); read(); });
+
+    const turn = d => { Sfx.tap(); go('story', { index, page: page + d }); };
+    let finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      Sfx.win(); burstFrom(card, 120);
+      if (!state.done.stories[index]) {            // one star the first time each story is finished
+        state.done.stories[index] = 1; saveState();
+        addStars(1); flyStar(card);
+      }
+      say(pick(['The end! Great listening, {name}!', 'The end! Wow, {name}, you finished the story!', 'The end! Hooray, {name}!']));
+      storyTimers.push(setTimeout(() => go('stories'), 3600));
+    }
+
+    const prev = h('button', { class: 'arrow tappable', 'aria-label': 'Back', disabled: page === 0, onclick: () => turn(-1) }, '◀');
+    const next = h('button', { class: 'arrow tappable' + (isLast ? ' pulse-btn' : ''), 'aria-label': isLast ? 'The end' : 'Next page',
+      onclick: () => (isLast ? finish() : turn(1)) }, isLast ? '🎉' : '▶');
+
+    root.append(
+      topBar({ extra: [
+        h('button', { class: 'round-btn tappable', 'aria-label': 'All stories', onclick: () => { Sfx.tap(); go('stories'); } }, '📖'),
+        h('button', { class: 'round-btn speaker-sm tappable', 'aria-label': 'Read again', onclick: () => { Sfx.tap(); read(); } }, '🔊'),
+      ] }),
+      h('div', { class: 'detail' }, prev, card, next),
+    );
+    read();
+  },
+  leave() { storyTimers.forEach(clearTimeout); storyTimers = []; },
+};
 
 /* ---------- STICKER BOARD ---------- */
 SCREENS.stickers = {
