@@ -83,6 +83,7 @@ function defaultState() {
     stars: 0,
     sound: true,
     name: '',          // the child's name – stored only on this device, used so the app can talk to them
+    pen: '',           // chosen pencil colour for Trace It
     askedName: false,  // true once the name screen has been shown (or skipped)
     done: { letters: {}, numbers: {}, trace: {} },  // e.g. { letters: { A: 1 }, trace: { L_A: 1 } }
     miss: {},                            // wrong-answer counts per item, used by quizzes to repeat tricky ones
@@ -689,7 +690,8 @@ const TRACE_SETS = {
   numbers: NUMBERS.map(N => ({ ch: N.ch, key: 'N_' + N.ch, color: N.color, prompt: `Can you trace the number ${N.word}?`, name: N.word })),
 };
 const TRACE_FONT = '"Arial Rounded MT Bold", "Arial Black", "Helvetica Neue", Arial, sans-serif';
-const TRACE_NEEDED = 0.85;      // fraction of the glyph that must be covered
+const PEN_COLORS = ['#e5383b', '#e76f00', '#2a9d3f', '#1d7fd1', '#7b4fc9', '#d6358f'];
+const TRACE_NEEDED = 0.75;      // fraction of the glyph that must be covered
 let traceCleanup = null;
 
 SCREENS.trace = {
@@ -716,9 +718,21 @@ function renderTrace(root, set, index) {
     onclick: () => { Sfx.tap(); go('trace', { set: s, index: 0 }); },
   }, label);
 
+  let pen = PEN_COLORS.includes(state.pen) ? state.pen : PEN_COLORS[3];   // the child's chosen colour
+  const swatches = h('div', { class: 'swatches' }, PEN_COLORS.map(col =>
+    h('button', {
+      class: 'swatch tappable' + (col === pen ? ' active' : ''), style: `background:${col}`, 'aria-label': 'Pencil colour',
+      onclick: ev => {
+        pen = col; state.pen = col; saveState(); Sfx.pop();
+        swatches.querySelectorAll('.swatch').forEach(b => b.classList.toggle('active', b === ev.currentTarget));
+        bounce(ev.currentTarget);
+      },
+    })));
+
   root.append(
     topBar({ extra: [setBtn('letters', 'ABC'), setBtn('numbers', '123')] }),
     area,
+    swatches,
     h('div', { class: 'trace-bar' }, prev, clearBtn, next),
   );
 
@@ -768,14 +782,21 @@ function renderTrace(root, set, index) {
     layout(mc, (c, x, y, fs) => { c.strokeStyle = '#000'; c.lineWidth = fs * 0.35; c.strokeText(item.ch, x, y); });
     wide = mc.getImageData(0, 0, W, H).data;
 
-    // Coverage matches what is visibly painted: a glyph point counts only once the child's line has
-    // actually been drawn over it. (Brush is fat enough that one pass along the glyph covers its width.)
-    brush = Math.max(16, fsize * 0.085);    // visible line radius
-    hitR = brush * 0.95;
+    // A thin, clearly visible pencil line so the child can still see the letter underneath.
+    // Coverage is checked against the middle of each stroke of the glyph (not its edges), within a
+    // modest distance of the line, so you have to follow the shape most of the way round.
+    hitR = Math.max(18, fsize * 0.065);       // a little forgiving: small gaps are fine for little fingers
+    brush = Math.max(11, hitR * 0.75);       // visible line radius
     const inside = (d, x, y) => x >= 0 && y >= 0 && x < W && y < H && d[((y | 0) * W + (x | 0)) * 4 + 3] > 128;
-    const step = Math.max(5, Math.round(fsize / 30));
+    const step = Math.max(5, Math.round(fsize / 30)), e = hitR * 0.7;
     samples = [];
-    for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (inside(core, x, y)) samples.push({ x, y });
+    for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) {
+      if (inside(core, x, y) && inside(core, x - e, y) && inside(core, x + e, y) && inside(core, x, y - e) && inside(core, x, y + e)) samples.push({ x, y });
+    }
+    if (samples.length < 30) {              // very thin glyph: fall back to every ink point
+      samples = [];
+      for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (inside(core, x, y)) samples.push({ x, y });
+    }
     clear();
   }
 
@@ -793,7 +814,7 @@ function renderTrace(root, set, index) {
   function stroke(a, b) {
     const c = draw.getContext('2d');
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.strokeStyle = c.fillStyle = item.color;
+    c.strokeStyle = c.fillStyle = pen;
     c.lineWidth = brush * 2; c.lineCap = c.lineJoin = 'round';
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
     if (a === b) { c.beginPath(); c.arc(a.x, a.y, brush, 0, 7); c.fill(); }
