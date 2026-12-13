@@ -7,12 +7,75 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#fff4d6">
-  <title>Tiny Tappers</title>
+  <meta name="apple-mobile-web-app-title" content="Tiny Tappers">
+  <meta name="format-detection" content="telephone=no">
+
+  <!-- SEO -->
+  <title>Tiny Tappers – Free ABC, 123, Puzzles &amp; Stories for Kids</title>
+  <meta name="description" content="Tiny Tappers is a free learning game for ages 3 to 5. Learn the alphabet and numbers 0 to 20, trace letters, play quizzes, drag-and-match puzzles and hear short stories. No ads, no sign-up, works offline.">
+  <meta name="keywords" content="kids learning app, alphabet for toddlers, learn ABC, learn numbers, preschool games, tracing letters, kids puzzles, bedtime stories for kids, free educational games">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Tiny Tappers">
+  <link rel="canonical" href="https://tinytap.trisandya.com/">
+
+  <!-- Icons and app manifest -->
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <!-- Open Graph (Facebook, WhatsApp, LinkedIn, iMessage, Slack, ...) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Tiny Tappers">
+  <meta property="og:title" content="Tiny Tappers – Free ABC, 123, Puzzles &amp; Stories for Kids">
+  <meta property="og:description" content="Learn letters and numbers, trace, play puzzles and hear short stories. A gentle, ad-free game for ages 3 to 5 that works offline.">
+  <meta property="og:url" content="https://tinytap.trisandya.com/">
+  <meta property="og:image" content="https://tinytap.trisandya.com/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tiny Tappers: a red A icon with a star, and colourful tiles for ABC, 123, puzzles, stories and fish.">
+  <meta property="og:locale" content="en_US">
+
+  <!-- Twitter / X cards -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Tiny Tappers – Free ABC, 123, Puzzles &amp; Stories for Kids">
+  <meta name="twitter:description" content="A gentle, ad-free learning game for ages 3 to 5: letters, numbers, tracing, puzzles and stories.">
+  <meta name="twitter:image" content="https://tinytap.trisandya.com/og-image.png">
+  <meta name="twitter:image:alt" content="Tiny Tappers: a red A icon with a star, and colourful tiles for ABC, 123, puzzles, stories and fish.">
+
+  <!-- Structured data for search engines -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Tiny Tappers",
+    "url": "https://tinytap.trisandya.com/",
+    "description": "A free learning game for ages 3 to 5: alphabet and numbers, letter tracing, quizzes, drag-and-match puzzles and short stories. No ads, no sign-up, works offline.",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Any (web browser)",
+    "browserRequirements": "Requires a modern browser with JavaScript",
+    "inLanguage": "en",
+    "isAccessibleForFree": true,
+    "audience": { "@type": "PeopleAudience", "suggestedMinAge": 3, "suggestedMaxAge": 5 },
+    "educationalLevel": "Preschool",
+    "learningResourceType": "Interactive game",
+    "image": "https://tinytap.trisandya.com/og-image.png",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <!-- Every screen is rendered into this element by app.js -->
-  <main id="screen" class="screen"></main>
+  <main id="screen" class="screen">
+    <!-- Shown only to search engines and browsers without JavaScript; the app replaces it on start -->
+    <h1>Tiny Tappers</h1>
+    <p>A free learning game for children aged 3 to 5. Learn the alphabet A to Z and numbers 0 to 20, trace letters and numbers,
+       play find-it and counting quizzes, solve drag-and-match puzzles and listen to short stories. No ads, no sign-up.</p>
+    <noscript><p>Please turn on JavaScript to play Tiny Tappers.</p></noscript>
+  </main>
 
   <!-- Gentle text caption, shown when speech is unavailable or muted -->
   <div id="caption" class="caption" aria-live="polite"></div>
