@@ -55,6 +55,27 @@ const NUMBERS = NUMBER_WORDS.map((word, n) => ({
   color: PALETTE[n % PALETTE.length],
 }));
 
+// Forest Friends puzzle: [letter, animal name, emoji]. One animal per letter – edit freely!
+const FOREST_ANIMALS = [
+  ['B', 'Bear', '🐻'], ['D', 'Deer', '🦌'], ['E', 'Elephant', '🐘'], ['F', 'Fox', '🦊'], ['G', 'Giraffe', '🦒'],
+  ['H', 'Hedgehog', '🦔'], ['K', 'Koala', '🐨'], ['L', 'Lion', '🦁'], ['M', 'Monkey', '🐵'], ['O', 'Owl', '🦉'],
+  ['P', 'Panda', '🐼'], ['R', 'Rabbit', '🐰'], ['S', 'Squirrel', '🐿️'], ['T', 'Tiger', '🐯'], ['Z', 'Zebra', '🦓'],
+].map(([ch, word, emoji]) => ({ ch, word, emoji }));
+// Colour puzzle: [name, colour, emoji thing, sentence to say]
+const COLOR_DATA = [
+  ['Red', '#e5383b', '🍎', 'Red! The apple is red!'],       ['Yellow', '#ffc300', '🍌', 'Yellow! The banana is yellow!'],
+  ['Green', '#2a9d3f', '🐸', 'Green! The frog is green!'],  ['Blue', '#1d7fd1', '🐳', 'Blue! The whale is blue!'],
+  ['Orange', '#f77f00', '🍊', 'Orange! The orange is orange!'], ['Purple', '#7b4fc9', '🍇', 'Purple! The grapes are purple!'],
+  ['Pink', '#ff6fa8', '🐷', 'Pink! The pig is pink!'],      ['Brown', '#8d5524', '🐻', 'Brown! The bear is brown!'],
+].map(([name, hex, emoji, line]) => ({ name, hex, emoji, line }));
+
+// Shape puzzle: [name, emoji]. The child matches each shape to its grey shadow.
+const SHAPE_DATA = [
+  ['circle', '🔴'], ['square', '🟦'], ['triangle', '🔺'], ['star', '⭐'], ['heart', '❤️'], ['diamond', '🔶'], ['moon', '🌙'],
+].map(([name, emoji]) => ({ name, emoji }));
+
+const FOREST_TREATS = ['🍓', '🍄', '🌰', '🍎'];   // what the animals hold in the counting version
+
 // Stickers unlock as stars are earned (one new sticker every STARS_PER_STICKER stars).
 const STARS_PER_STICKER = 2;
 const STICKERS = ['🐶', '🐱', '🦁', '🐼', '🦄', '🐸', '🐙', '🦋', '🐢', '🐳',
@@ -69,6 +90,7 @@ const ACTIVITIES = [
   { id: 'trace',    icon: '✏️',               label: 'Trace',    say: 'Trace it!',        color: '#2a9d3f' },
   { id: 'find',     icon: '🔍',               label: 'Find it',  say: 'Find it!',            color: '#7b4fc9' },
   { id: 'count',    icon: '🐟',               label: 'Count',    say: 'Count and tap!',          color: '#e76f00' },
+  { id: 'puzzles',  icon: '🧩',               label: 'Puzzles',  say: 'Puzzles!',        color: '#0a9396' },
   { id: 'stickers', icon: '🏆',               label: 'Stickers', say: 'My stickers!',        color: '#d6358f' },
 ];
 
@@ -1145,6 +1167,226 @@ function renderCountGame(root) {
       }
       say(pick(['Try again!', 'Oops, try again! Tap the ' + obj[1] + ' to count.', 'Almost! Try again!']));
     }
+  }
+
+  newRound();
+}
+
+/* ---------- PUZZLES (hub + drag & match engine) ---------- */
+
+// The puzzles shown on the Puzzles screen. `kind` picks the rules in MATCH_KINDS below.
+const PUZZLES = [
+  { kind: 'animals', icon: '🦊', label: 'Animal ABC',  say: 'Animal letters!', color: '#2a9d3f' },
+  { kind: 'treats',  icon: '🍓', label: 'Count treats', say: 'Count the treats!', color: '#e5383b' },
+  { kind: 'colors',  icon: '🎨', label: 'Colours',     say: 'Colours!',        color: '#7b4fc9' },
+  { kind: 'shapes',  icon: '🔷', label: 'Shapes',      say: 'Shapes!',         color: '#1d7fd1' },
+  { kind: 'case',    icon: '🔠', label: 'Big & small', say: 'Big and small letters!', color: '#e76f00' },
+];
+
+SCREENS.puzzles = {
+  render(root) {
+    const tiles = PUZZLES.map((p, i) =>
+      h('button', {
+        class: 'tile tappable', style: `background:${p.color};animation-delay:${i * 70}ms`, 'aria-label': p.label,
+        onclick: ev => { Sfx.pop(); say(p.say); bounce(ev.currentTarget); setTimeout(() => go('match', { kind: p.kind }), 650); },
+      }, h('div', { class: 'icon' }, p.icon), h('div', { class: 'label' }, p.label)));
+    root.append(topBar({ title: '🧩' }), h('div', { class: 'home-tiles' }, tiles));
+    say('Pick a puzzle!');
+  },
+};
+
+/** Pick k different items, favouring heavier weights. */
+function weightedSample(arr, weight, k) {
+  const pool = arr.slice(), out = [];
+  while (out.length < k && pool.length) {
+    const ws = pool.map(weight);
+    let r = Math.random() * ws.reduce((a, b) => a + b, 0), i = 0;
+    for (; i < pool.length; i++) { r -= ws[i]; if (r < 0) break; }
+    out.push(pool.splice(Math.min(i, pool.length - 1), 1)[0]);
+  }
+  return out;
+}
+const missWeight = key => 1 + Math.min(5, state.miss[key] || 0) * 2;   // wrong before → shows up more
+
+/** An animal the child can tap to hear its name. */
+const animalEl = a => h('button', {
+  class: 'animal', 'aria-label': a.word,
+  onclick: ev => { Sfx.pop(); say(a.word); bounce(ev.currentTarget); },
+}, a.emoji);
+
+/**
+ * Each puzzle kind says what the scene looks like and how to build a round.
+ * build(count) returns items:  { value, key, spoken, line, top(): elements shown above the slot,
+ *                                tile: { text, bg }, shadow?: emoji shown in the slot instead of "?",
+ *                                markLetter?: letter to tick off in Learn Letters }
+ * To add a new puzzle: add an entry here and one to PUZZLES above.
+ */
+const MATCH_KINDS = {
+  animals: {
+    scene: 'forest', decos: [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🌲'], ['t2', '🌳'], ['t3', '🌲']],
+    ask: 'Which letter does each animal start with? Drag it over!',
+    build: count => weightedSample(FOREST_ANIMALS, a => missWeight('F_' + a.ch), count).map(a => ({
+      value: a.ch, key: 'F_' + a.ch, spoken: a.ch, line: `${a.ch} is for ${a.word}!`, markLetter: a.ch,
+      top: () => [animalEl(a)], tile: { text: a.ch, bg: PALETTE[a.ch.charCodeAt(0) % PALETTE.length] },
+    })),
+  },
+  treats: {
+    scene: 'forest', decos: [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🌲'], ['t2', '🌳'], ['t3', '🌲']],
+    ask: 'How many treats does each animal have? Drag the number over!',
+    build: count => {
+      const max = state.stars < 5 ? 5 : state.stars < 15 ? 8 : 10;
+      const nums = []; for (let i = 1; i <= max; i++) nums.push(i);
+      const animals = shuffle(FOREST_ANIMALS);
+      return weightedSample(nums, n => missWeight('FN_' + n), count).map((n, i) => {
+        const a = animals[i], treat = pick(FOREST_TREATS);
+        return {
+          value: String(n), key: 'FN_' + n, spoken: NUMBER_WORDS[n], line: `${NUMBER_WORDS[n]}! ${a.word} has ${NUMBER_WORDS[n]}!`,
+          top: () => [h('div', { class: 'treats' }, treat.repeat(n)), animalEl(a)],
+          tile: { text: String(n), bg: PALETTE[n % PALETTE.length] },
+        };
+      });
+    },
+  },
+  colors: {
+    scene: 'garden', decos: [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🌻'], ['t2', '🌈'], ['t3', '🌷']],
+    ask: 'Which colour is each one? Drag the colour over!',
+    build: count => weightedSample(COLOR_DATA, c => missWeight('CO_' + c.name), count).map(c => ({
+      value: c.name, key: 'CO_' + c.name, spoken: c.name, line: c.line,
+      top: () => [h('button', { class: 'animal', 'aria-label': c.name, onclick: ev => { Sfx.pop(); say(c.name); bounce(ev.currentTarget); } }, c.emoji)],
+      tile: { text: '', bg: c.hex },
+    })),
+  },
+  shapes: {
+    scene: 'toys', decos: [['sun', '🎈'], ['cloud', '🧸'], ['t1', '🪁'], ['t2', '🚂'], ['t3', '🎨']],
+    ask: 'Match each shape to its shadow! Drag it over!',
+    build: count => weightedSample(SHAPE_DATA, sh => missWeight('SH_' + sh.name), count).map(sh => ({
+      value: sh.name, key: 'SH_' + sh.name, spoken: sh.name, line: `That's a ${sh.name}!`,
+      top: () => [], shadow: sh.emoji, tile: { text: sh.emoji, bg: '#ffffff' },
+    })),
+  },
+  case: {
+    scene: 'farm', decos: [['sun', '☀️'], ['cloud', '☁️'], ['t1', '🏡'], ['t2', '🌳'], ['t3', '🌾']],
+    ask: 'Match each big letter to its small letter! Drag it over!',
+    build: count => weightedSample(LETTERS, L => missWeight('U_' + L.ch), count).map(L => ({
+      value: L.ch, key: 'U_' + L.ch, spoken: L.spoken, line: `${L.spoken}! Big and small!`, markLetter: L.ch,
+      top: () => [h('div', { class: 'bigcard', style: `color:${L.color}` }, L.ch)], tile: { text: L.lower, bg: L.color },
+    })),
+  },
+};
+
+SCREENS.match = {
+  render(root, { kind = 'animals' } = {}) { renderMatch(root, kind); },
+  leave() { matchTimers.forEach(clearTimeout); matchTimers = []; },
+};
+let matchTimers = [];
+
+function renderMatch(root, kind) {
+  const cfg = MATCH_KINDS[kind];
+  let locked = false, matched = 0, items = [], missed = new Set();
+
+  const stalls = h('div', { class: 'stalls' });
+  const scene = h('div', { class: 'forest scene-' + cfg.scene },
+    cfg.decos.map(([cls, emoji]) => h('span', { class: 'deco ' + cls + (cls === 'sun' ? ' float' : '') }, emoji)),
+    stalls);
+  const tray = h('div', { class: 'tray' });
+  const ask = () => say(cfg.ask);
+
+  root.append(topBar({
+    extra: [
+      h('button', { class: 'round-btn tappable', 'aria-label': 'All puzzles', onclick: () => { Sfx.tap(); go('puzzles'); } }, '🧩'),
+      h('button', { class: 'round-btn speaker-sm tappable', 'aria-label': 'Say it again', onclick: () => { Sfx.tap(); ask(); } }, '🔊'),
+    ],
+  }), scene, tray);
+
+  function newRound() {
+    if (rewardOpen) { matchTimers.push(setTimeout(newRound, 400)); return; }   // wait for the sticker celebration
+    locked = false; matched = 0; missed = new Set();
+    items = cfg.build(state.stars >= 10 ? 4 : 3);     // a bit harder once they've earned some stars
+
+    stalls.replaceChildren(...items.map(it =>
+      h('div', { class: 'stall pop-in', 'data-v': it.value },
+        ...it.top(),
+        h('div', { class: 'slot' + (it.shadow ? ' has-shadow' : '') }, it.shadow ? h('span', { class: 'shadow-shape' }, it.shadow) : '?'))));
+
+    tray.replaceChildren(...shuffle(items).map(it => {
+      const tile = h('div', { class: 'ftile', style: `background:${it.tile.bg}`, 'aria-label': it.spoken }, it.tile.text);
+      enableDrag(tile, it);
+      return tile;
+    }));
+    ask();
+  }
+
+  /** Drag a tile with finger or mouse; drop it on a stall. A plain tap just says the tile out loud. */
+  function enableDrag(tile, it) {
+    let sx = 0, sy = 0, dragging = false, moved = false;
+    tile.addEventListener('pointerdown', e => {
+      if (locked || tile.classList.contains('placed')) return;
+      e.preventDefault();
+      tile.setPointerCapture(e.pointerId);
+      sx = e.clientX; sy = e.clientY; dragging = true; moved = false;
+      tile.classList.remove('springback'); tile.classList.add('dragging');
+      Sfx.tap();
+    });
+    tile.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
+      tile.style.transform = `translate(${dx}px, ${dy}px) scale(1.15)`;
+    });
+    tile.addEventListener('pointerup', e => {
+      if (!dragging) return;
+      dragging = false; tile.classList.remove('dragging');
+      if (!moved) { tile.style.transform = ''; say(it.spoken); return; }
+      drop(tile, it, e.clientX, e.clientY);
+    });
+    tile.addEventListener('pointercancel', () => { dragging = false; tile.classList.remove('dragging'); tile.style.transform = ''; });
+    tile.addEventListener('touchmove', e => e.preventDefault(), { passive: false });   // no page scroll while dragging
+  }
+
+  function drop(tile, it, x, y) {
+    const stall = document.elementsFromPoint(x, y).map(el => el.closest && el.closest('.stall')).find(Boolean);
+    const slot = stall && stall.querySelector('.slot');
+    const springBack = () => { tile.classList.add('springback'); tile.style.transform = ''; };
+
+    if (!stall || slot.classList.contains('filled')) { springBack(); return; }   // dropped on nothing: just go home
+    const shaker = stall.querySelector('.animal, .bigcard') || slot;
+
+    if (stall.dataset.v === it.value) {
+      slot.replaceChildren(tile);                    // snaps into place
+      slot.classList.add('filled');
+      tile.style.transform = ''; tile.classList.add('placed');
+      bounce(shaker); bounce(slot);
+      Sfx.pop(); burstFrom(slot, 26);
+      say(it.line);
+      if (++matched === items.length) finishRound();
+    } else {
+      // Not this one: the tile hops back and the picture shakes its head. Gentle, no name.
+      springBack();
+      bounce(shaker, 'wiggle');
+      Sfx.oops();
+      if (!missed.has(it.key)) {
+        missed.add(it.key);
+        state.miss[it.key] = (state.miss[it.key] || 0) + 1;
+        saveState();
+      }
+      say(pick(['Try again!', 'Hmm, try another one!', 'Almost! Try again!']));
+    }
+  }
+
+  function finishRound() {
+    locked = true;
+    matchTimers.push(setTimeout(() => {          // let the last "that's a star!" line finish first
+      Sfx.win(); burstFrom(scene, 110);
+      addStars(1); flyStar(scene);
+      stalls.querySelectorAll('.stall').forEach(st => st.classList.add('cheer'));
+      say(pick(['Hooray, {name}! You matched them all!', 'Great job, {name}! They are all happy!', 'Wow, {name}! You did it!']));
+      items.forEach(it => {                       // right first time → comes up less often
+        if (!missed.has(it.key) && state.miss[it.key]) state.miss[it.key] = Math.max(0, state.miss[it.key] - 1);
+        if (it.markLetter) markDone('letters', it.markLetter);
+      });
+      saveState();
+      matchTimers.push(setTimeout(newRound, 3400));
+    }, 1700));
   }
 
   newRound();
